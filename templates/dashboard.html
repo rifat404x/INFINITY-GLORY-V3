@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>INFINITY GLORY — Panel</title>
+<title>™Infinity🪐 — Panel</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 <style>
@@ -695,10 +695,11 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
 <div class="topbar">
     <div class="tb-left">
         <div class="tb-logo"><img src="../assets/infinity-dp.jpg?v=3" alt="Infinity"></div>
-        <div class="tb-brand">INFINITY<span> GLORY</span></div>
+        <div class="tb-brand">™Infinity🪐</div>
         <div class="tb-pill pro-badge" aria-label="PRO badge"><i class="fa-solid fa-crown pro-mark" aria-hidden="true"></i><span>PRO</span></div>
     </div>
     <div class="tb-right">
+        <a class="tb-pill" href="https://t.me/tminfinityxpanel" target="_blank" rel="noopener" style="text-decoration:none;color:#fffbf4" title="Join our Telegram channel for updates">Join Channel</a>
         <div class="tb-pill"><i class="fa-solid fa-coins"></i><span id="credits-value">0</span> credits</div>
         <button class="tb-avatar" id="tb-avatar" onclick="toggleAvatarMenu()">U</button>
     </div>
@@ -1951,7 +1952,7 @@ async function copySquadValue(button){
 
 function downloadSquadInfo(){
     if(!currentSquadExport||!currentSquadExport.bots.length){toast("No squad data to download","error");return;}
-    const lines=["INFINITY GLORY — SQUAD INFO","Guild ID: "+currentSquadExport.clanId,"",...currentSquadExport.bots.flatMap((bot,index)=>[
+    const lines=["™Infinity🪐 — SQUAD INFO","Guild ID: "+currentSquadExport.clanId,"",...currentSquadExport.bots.flatMap((bot,index)=>[
         "BOT "+(index+1),
         "Name: "+bot.nickname,
         "Level: "+bot.level,
