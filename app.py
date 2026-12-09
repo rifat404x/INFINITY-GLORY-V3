@@ -2694,13 +2694,12 @@ async def api_register(request):
     users[u] = {
         "password": _hash_password(p),
         "is_admin": False,
-        "credits": 4,
+        "credits": 0,
         "guilds": [],
         "created": time.time(),
-        "approved": False,
     }
     save_users(users)
-    return aiohttp.web.json_response({"ok": True, "pending": True})
+    return aiohttp.web.json_response({"ok": True})
 
 
 async def api_login(request):
@@ -2711,8 +2710,6 @@ async def api_login(request):
     user_rec = users.get(u)
     if not user_rec or user_rec.get("password") != _hash_password(p):
         return aiohttp.web.json_response({"ok": False, "error": "Invalid credentials"})
-    if not user_rec.get("approved", True):
-        return aiohttp.web.json_response({"ok": False, "error": "Account pending admin approval"})
     tok = _make_session_token()
     _sessions[tok] = {"username": u, "is_admin": user_rec.get("is_admin", False)}
     resp = aiohttp.web.json_response({"ok": True, "is_admin": user_rec.get("is_admin", False)})
@@ -3574,7 +3571,7 @@ async def api_admin_users(request):
     if not s or not s.get("is_admin"):
         return aiohttp.web.json_response({"ok": False, "error": "Unauthorized"})
     out = [
-        {"username": k, "credits": v.get("credits", 0), "guilds": v.get("guilds", []), "created": v.get("created", 0), "approved": v.get("approved", True)}
+        {"username": k, "credits": v.get("credits", 0), "guilds": v.get("guilds", []), "created": v.get("created", 0)}
         for k, v in load_users().items()
     ]
     out.sort(key=lambda x: x.get("created", 0), reverse=True)
@@ -3698,15 +3695,11 @@ async def api_admin_user_action(request):
             return aiohttp.web.json_response({"ok": False, "error": "Password must be at least 4 characters"})
         if username in users:
             return aiohttp.web.json_response({"ok": False, "error": "Username already exists"})
-        users[username] = {"password": _hash_password(pw), "credits": cr, "created": time.time(), "guilds": [], "is_admin": False, "approved": True}
+        users[username] = {"password": _hash_password(pw), "credits": cr, "created": time.time(), "guilds": [], "is_admin": False}
         save_users(users)
         return aiohttp.web.json_response({"ok": True, "username": username, "credits": cr})
     if username not in users:
         return aiohttp.web.json_response({"ok": False, "error": "User not found"})
-    if action == "approve_user":
-        users[username]["approved"] = True
-        save_users(users)
-        return aiohttp.web.json_response({"ok": True})
     if action == "set_credits":
         val = max(0, int(body.get("credits", 0)))
         users[username]["credits"] = val
