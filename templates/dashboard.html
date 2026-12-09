@@ -673,6 +673,15 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
 @media(max-width:768px){
   html,body{background-attachment:scroll!important;background-size:auto!important;animation:none!important;overscroll-behavior-y:contain}
   body{touch-action:pan-y;-webkit-overflow-scrolling:touch}
+  html{scroll-behavior:smooth}
+  html,body{overflow-y:auto!important}
+  .shell{padding-bottom:210px!important}
+  #launch-btn{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:150;width:auto}
+  .launch-join{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:rgba(255,255,255,.03)}
+  .launch-join img{width:36px;height:36px;border-radius:10px;object-fit:cover;flex:0 0 36px}
+  .launch-join .lj-text{flex:1;min-width:0;font-size:11px;color:#c2beaf;line-height:1.4}
+  .launch-join .lj-text b{display:block;font-size:12px;color:#f5f2eb}
+  .launch-join a{flex:0 0 auto;padding:9px 14px;border-radius:99px;background:linear-gradient(135deg,#fffbf4,#d8cfbc);color:#171811;font-size:12px;font-weight:900;text-decoration:none;white-space:nowrap}
   button,input[type="button"],input[type="submit"],.topbar,.nav,.card:not(.guild-card),.guild-card,.clan-hero,.clan-map-wrap,.glory-chart-card,.squad-toolbar,.buy-banner,.modal,.notice-modal,.launch-modal-box,.gc-bot-tile,.jxe-pop-card,.jxe-pop-bg,.modal-bg,.notice-modal-bg,.premium-load,.avatar-menu,.toast{
     -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
   }
@@ -763,6 +772,12 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
             <button class="launch-btn" id="launch-btn" onclick="launchGroup()">
                 <i class="fa-solid fa-bolt"></i><span id="launch-text">Insufficient Credits</span>
             </button>
+
+            <div class="launch-join">
+                <img src="../assets/infinity-dp.jpg" alt="Infinity">
+                <div class="lj-text"><b>™Infinity🪐 Channel</b>Update ar notice pawar jonno join koro</div>
+                <a href="https://t.me/tminfinityxpanel" target="_blank" rel="noopener">Join Channel</a>
+            </div>
         </div>
 
         <div class="card">
@@ -2228,8 +2243,8 @@ setInterval(()=>{
 }, 1000);
 
 let _touchScrollUntil = 0;
-window.addEventListener("touchmove", () => { _touchScrollUntil = Date.now() + 900; }, {passive: true});
-window.addEventListener("scroll", () => { if(window.innerWidth <= 768) _touchScrollUntil = Date.now() + 700; }, {passive: true});
+window.addEventListener("touchmove", () => { _touchScrollUntil = Date.now() + 5000; }, {passive: true});
+window.addEventListener("scroll", () => { if(window.innerWidth <= 768) _touchScrollUntil = Date.now() + 5000; }, {passive: true});
 
 setInterval(()=>{
     if(document.visibilityState !== "visible") return;
