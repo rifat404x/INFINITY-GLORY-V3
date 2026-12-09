@@ -863,15 +863,6 @@ async function admDeleteUser(username){
     }catch(e){ toast("Network error", "error"); }
 }
 
-async function admApproveUser(username){
-    try{
-        const r = await fetch("/api/admin/user/action", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({username, action:"approve_user"})});
-        const d = await r.json();
-        toast(d.ok ? "Approved " + username : (d.error||"Failed"), d.ok ? "success" : "error");
-        loadUsers(); loadStats();
-    }catch(e){ toast("Network error", "error"); }
-}
-
 async function loadUsers(){
     try{
         const r = await fetch("/api/admin/users");
@@ -880,10 +871,9 @@ async function loadUsers(){
         if(!d.ok || !d.users || !d.users.length){ box.innerHTML = '<div class="empty"><i class="fa-solid fa-users"></i>No users yet</div>'; return; }
         box.innerHTML = d.users.map(u => `
             <div class="row" style="flex-wrap:wrap;gap:10px">
-                <div style="flex:1;min-width:150px"><div class="user-name">${esc(u.username)} <span style="color:#ecd084;font-family:JetBrains Mono,monospace;font-size:12px">(${u.credits} cr)</span>${u.approved === false ? ' <span style="color:#f87171;font-size:10px;font-weight:900;letter-spacing:1px">PENDING</span>' : ''}</div>
+                <div style="flex:1;min-width:150px"><div class="user-name">${esc(u.username)} <span style="color:#ecd084;font-family:JetBrains Mono,monospace;font-size:12px">(${u.credits} cr)</span></div>
                     <div class="user-meta">${(u.guilds||[]).length} squads launched</div></div>
                 <div class="adm-acts">
-                    ${u.approved === false ? `<button class="adm-sm gold" type="button" onclick="admApproveUser('${esc(u.username)}')"><i class="fa-solid fa-check"></i>Approve</button>` : ""}
                     <button class="adm-sm gold" type="button" onclick="admQuickCredit('${esc(u.username)}',10)">+10</button>
                     <button class="adm-sm" type="button" onclick="admQuickCredit('${esc(u.username)}',-10)">-10</button>
                     <button class="adm-sm" type="button" onclick="admResetPw('${esc(u.username)}')"><i class="fa-solid fa-key"></i>PW</button>

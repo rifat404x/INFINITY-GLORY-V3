@@ -40,6 +40,11 @@ body{padding-bottom:90px}
 
 /* Buy Credits */
 .buy-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-radius:14px;background:linear-gradient(135deg,#1a1408,#0f0c04);border:1px solid #3d2e0a;margin-bottom:14px;cursor:pointer}
+.tg-credit-banner{display:flex;align-items:center;gap:10px;padding:13px 16px;border-radius:14px;background:linear-gradient(135deg,#0e2a3d,#0a1a2a);border:1px solid rgba(56,189,248,.45);margin-bottom:14px;cursor:pointer;text-decoration:none;color:#e0f2fe}
+.tg-credit-banner i.fa-telegram{font-size:22px;color:#38bdf8;flex:0 0 auto}
+.tg-credit-banner .tcb-text{flex:1;min-width:0;font-size:12px;line-height:1.4}
+.tg-credit-banner .tcb-text b{display:block;font-size:13px;color:#fff}
+.tg-credit-banner .tcb-arrow{color:#7dd3fc;font-size:12px}
 .buy-banner:hover{border-color:var(--gold)}
 .bb-left{display:flex;align-items:center;gap:10px}
 .bb-ic{width:32px;height:32px;border-radius:9px;background:rgba(255,184,77,.12);color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:14px}
@@ -724,6 +729,12 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
 
     <!-- HOME -->
     <div class="tab-page active" id="page-home">
+        <a class="tg-credit-banner" href="https://t.me/tminfinityxpanel" target="_blank" rel="noopener">
+            <i class="fa-brands fa-telegram"></i>
+            <div class="tcb-text"><b>Credit nite TG join korun</b>Channel e join kore credit nin</div>
+            <i class="fa-solid fa-chevron-right tcb-arrow"></i>
+        </a>
+
         <div class="buy-banner" onclick="openBuyCredits()">
             <div class="bb-left">
                 <div class="bb-ic"><i class="fa-solid fa-cart-shopping"></i></div>
