@@ -681,7 +681,7 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
   html{scroll-behavior:smooth}
   html,body{overflow-y:auto!important}
   .shell{padding-bottom:210px!important}
-  #launch-btn{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:150;width:auto}
+  #launch-btn{position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:250;width:auto}
   .launch-join{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:rgba(255,255,255,.03)}
   .launch-join img{width:36px;height:36px;border-radius:10px;object-fit:cover;flex:0 0 36px}
   .launch-join .lj-text{flex:1;min-width:0;font-size:11px;color:#c2beaf;line-height:1.4}
@@ -735,17 +735,6 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
             <i class="fa-solid fa-chevron-right tcb-arrow"></i>
         </a>
 
-        <div class="buy-banner" onclick="openBuyCredits()">
-            <div class="bb-left">
-                <div class="bb-ic"><i class="fa-solid fa-cart-shopping"></i></div>
-                <div>
-                    <div class="bb-title">Buy Credits</div>
-                    <div class="bb-sub"><span><b>Basic</b> $1.00</span><span><b>Premium</b> $20.00</span></div>
-                </div>
-            </div>
-            <i class="fa-solid fa-chevron-down bb-arrow"></i>
-        </div>
-
         <div class="card">
             <div class="card-head"><div class="card-ic"><i class="fa-solid fa-bolt"></i></div><div class="card-title">Launch New Guild</div></div>
             <div class="launch-steps" aria-label="Guild launch steps"><div class="launch-step current"><span>01</span><b>Guild details</b></div><i class="step-line"></i><div class="launch-step"><span>02</span><b>Bot setup</b></div><i class="step-line"></i><div class="launch-step"><span>03</span><b>Launch</b></div></div>
@@ -780,16 +769,16 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
                 <div class="lf-cost">Cost: <span id="g-cost">4 credits</span></div>
             </div>
 
-            <button class="launch-btn" id="launch-btn" onclick="launchGroup()">
-                <i class="fa-solid fa-bolt"></i><span id="launch-text">Insufficient Credits</span>
-            </button>
-
             <div class="launch-join">
                 <img src="../assets/infinity-dp.jpg" alt="Infinity">
                 <div class="lj-text"><b>™Infinity🪐 Channel</b>Update ar notice pawar jonno join koro</div>
                 <a href="https://t.me/tminfinityxpanel" target="_blank" rel="noopener">Join Channel</a>
             </div>
         </div>
+
+        <button class="launch-btn" id="launch-btn" onclick="launchGroup()">
+            <i class="fa-solid fa-bolt"></i><span id="launch-text">Insufficient Credits</span>
+        </button>
 
         <div class="card">
             <div class="groups-head">
