@@ -1,5 +1,5 @@
 import sys, asyncio, httpx, random, json, socket, struct, time, os, uuid, threading
-import itertools, secrets, traceback, base64, collections, math
+import itertools, secrets, traceback, base64, collections, math, shutil
 import requests, hmac, string, hashlib
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any
@@ -106,12 +106,51 @@ REGION_LANG = {'ME': 'ar', 'IND': 'hi', 'ID': 'id', 'VN': 'vi', 'TH': 'th', 'BD'
 WEB_HOST = '0.0.0.0'
 WEB_PORT = 20333
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-ACCOUNTS_FILE = os.path.join(CURRENT_DIR, 'accounts.json')
-TOKEN_CACHE_FILE = os.path.join(CURRENT_DIR, 'token_cache.json')
-DEVICES_FILE = os.path.join(CURRENT_DIR, 'devices.json')
-CLAN_STATE_FILE = os.path.join(CURRENT_DIR, 'clan_state.json')
-GLORY_FILE = os.path.join(CURRENT_DIR, 'glory.json')
-TEAMS_DIR = os.path.join(CURRENT_DIR, 'teams')
+# DATA_DIR: runtime data lives here. Set DATA_DIR=/data on Railway with a
+# volume mounted at /data so accounts/teams/glory survive redeploys.
+DATA_DIR = os.environ.get('DATA_DIR', CURRENT_DIR)
+ACCOUNTS_FILE = os.path.join(DATA_DIR, 'accounts.json')
+TOKEN_CACHE_FILE = os.path.join(DATA_DIR, 'token_cache.json')
+DEVICES_FILE = os.path.join(DATA_DIR, 'devices.json')
+CLAN_STATE_FILE = os.path.join(DATA_DIR, 'clan_state.json')
+GLORY_FILE = os.path.join(DATA_DIR, 'glory.json')
+TEAMS_DIR = os.path.join(DATA_DIR, 'teams')
+
+
+def _is_valid_jwt(tok):
+    """True only for a real Garena JWT string. Rejects numbers, empty values
+    and truncated tokens so a corrupt cached token can never crash a worker."""
+    return isinstance(tok, str) and len(tok) > 100 and tok.startswith('eyJ') and tok.count('.') == 2
+
+
+def _migrate_data_to_volume():
+    """On first boot with a volume attached (DATA_DIR=/data), seed the empty
+    volume from the data files bundled in the repo. Never overwrites files
+    already in the volume."""
+    if os.path.abspath(DATA_DIR) == os.path.abspath(CURRENT_DIR):
+        return
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        for _name in ('accounts.json', 'token_cache.json', 'devices.json',
+                      'clan_state.json', 'glory.json'):
+            _src = os.path.join(CURRENT_DIR, _name)
+            _dst = os.path.join(DATA_DIR, _name)
+            if os.path.exists(_src) and not os.path.exists(_dst):
+                shutil.copyfile(_src, _dst)
+        _teams_src = os.path.join(CURRENT_DIR, 'teams')
+        _teams_dst = os.path.join(DATA_DIR, 'teams')
+        if os.path.isdir(_teams_src):
+            os.makedirs(_teams_dst, exist_ok=True)
+            for _f in os.listdir(_teams_src):
+                if _f.startswith('group_') and _f.endswith('.json'):
+                    _s, _d = os.path.join(_teams_src, _f), os.path.join(_teams_dst, _f)
+                    if not os.path.exists(_d):
+                        shutil.copyfile(_s, _d)
+    except Exception as _e:
+        print(f'[DATA] volume migration skipped: {_e}')
+
+
+_migrate_data_to_volume()
 TOKEN_CACHE_TTL = 21600
 START_MATCH_INTERVAL = 0.15
 NEW_MATCH_DELAY = 0.005
@@ -1607,6 +1646,8 @@ async def ping_worker(account_id, token, release_version, region='ID', ping_url=
             print_info(f'[PING] Stopped {uid_str} OK={ok_count}')
 
 async def build_tcp_startup_packet(account_id, token, server_time, key, iv, region='ID', typ='OnLine'):
+    if not _is_valid_jwt(token):
+        raise ValueError(f"invalid token for account {account_id}: expected JWT string, got {type(token).__name__}")
     if isinstance(key, str) and key:
         try:
             key = bytes.fromhex(key)
@@ -4235,6 +4276,12 @@ async def refresh_account_profile(ad_or_uid):
 
 async def process_account_uid_pass(uid, password, region_hint=None):
     cached = cache_get(uid)
+    if cached and not _is_valid_jwt(cached.get('token')):
+        # Corrupt cached token (e.g. a number) - drop it and log in fresh
+        # instead of crashing the worker in a tight reconnect loop.
+        print_warning(f'[CACHE] {uid} bad cached token ({type(cached.get("token")).__name__}) -> re-login')
+        cache_invalidate(uid)
+        cached = None
     if cached and cached.get('token') and cached.get('access_token'):
         if DEBUG_TEAM_PACKETS:
             print_success(f'[CACHE] {uid} loaded')
@@ -4354,8 +4401,8 @@ async def run_account_worker(ad, label, group_id=None, clan_id=None):
     exp_task = None
     ping_task = None
     cap_task = None
-    if not ad.get('token'):
-        print_warning(f'[CACHE] {label} missing JWT token -> re-login')
+    if not _is_valid_jwt(ad.get('token')):
+        print_warning(f'[CACHE] {label} bad/missing JWT token ({type(ad.get("token")).__name__}) -> re-login')
         cache_invalidate(str(ad.get('auth_uid') or label))
         return
     try:
@@ -4464,7 +4511,9 @@ async def run_account_worker(ad, label, group_id=None, clan_id=None):
                     pass
 
 async def account_loop_guest(uid, password, region_override=None, clan_override=None, group_id=None):
+    _fail_streak = 0
     while True:
+        _sess_start = time.time()
         try:
             print_info(f'[LOGIN] Guest {uid}...')
             try:
@@ -4492,8 +4541,18 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
             if ad.get('account_id'):
                 bot_state.register_account(uid=str(ad['account_id']), nickname=ad.get('nickname', f"Player_{ad['account_id']}"), region=ad.get('region', 'BD'), level=ad.get('level', 1), exp=ad.get('exp', 0), likes=ad.get('likes', 0), token=ad.get('token'), auth_uid=str(uid))
             await run_account_worker(ad, uid, group_id=group_id, clan_id=clan_override)
-            print_warning(f'Session end {uid}, reconnect 0.15s')
-            await asyncio.sleep(0.15)
+            _sess_len = time.time() - _sess_start
+            if _sess_len < 10:
+                # Session died almost immediately (e.g. bad token) - back off
+                # exponentially instead of reconnecting 7x/sec forever.
+                _fail_streak += 1
+                _wait = min(60.0, 2.0 ** _fail_streak)
+                print_warning(f'Session end {uid} after {_sess_len:.1f}s, backing off {_wait:.0f}s')
+                await asyncio.sleep(_wait)
+            else:
+                _fail_streak = 0
+                print_warning(f'Session end {uid}, reconnect 0.15s')
+                await asyncio.sleep(0.15)
         except asyncio.CancelledError:
             print_warning(f'Worker {uid} stopped')
             cancel_matches_for_uid(uid)
@@ -4503,8 +4562,10 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
                 pass
             break
         except Exception as e:
-            print_error(f'Error {uid}: {e}, retry 1.5s')
-            await asyncio.sleep(1.5)
+            _fail_streak += 1
+            _wait = min(60.0, 2.0 ** _fail_streak)
+            print_error(f'Error {uid}: {e}, retry {_wait:.0f}s')
+            await asyncio.sleep(_wait)
 
 async def account_loop_token(token):
     label = token[:10]
