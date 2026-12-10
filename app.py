@@ -296,7 +296,8 @@ class BotState:
         return self.accounts.get(self._resolve_uid(uid), {})
 
     def register_account(self, uid, nickname, region="BD", level=1, exp=0,
-                         likes=0, token=None, auth_uid=None, group_id=None, clan_id=None):
+                         likes=0, token=None, auth_uid=None, group_id=None, clan_id=None,
+                         device_brand=None, device_model=None):
         uid = str(uid)
         auth_s = str(auth_uid) if auth_uid else None
         existing = dict(self.accounts.get(uid, {}))
@@ -319,6 +320,8 @@ class BotState:
             "level": level,
             "exp": exp,
             "likes": likes,
+            "device_brand": device_brand or existing.get("device_brand"),
+            "device_model": device_model or existing.get("device_model"),
             "token": token or existing.get("token"),
             "auth_uid": auth_s or existing.get("auth_uid"),
             "group_id": group_id or existing.get("group_id"),
@@ -562,9 +565,51 @@ def _make_session_token() -> str:
 
 def _current_user(request):
     token = request.cookies.get("session")
+    if not token:
+        # Android app / API clients may send the session token as a Bearer token.
+        auth = request.headers.get("Authorization", "")
+        if auth.lower().startswith("bearer "):
+            token = auth[7:].strip()
     if not token or token not in _sessions:
         return None
     return _sessions[token]
+
+
+# Fields that are safe to send to a logged-in browser/app. Everything else
+# stored on a bot account (password, jwt_token, server addresses, AES keys)
+# must never leave the server: /api/teams and /api/stats used to return the
+# full stored account records to anyone, no login required.
+_PUBLIC_ACCOUNT_FIELDS = (
+    "uid", "auth_uid", "account_id", "nickname", "status", "is_paused",
+    "active_matches", "matches_played", "matches", "level", "exp",
+    "gained_exp", "clan_glory", "clan_id", "region", "group_id",
+    "last_match_time", "device_brand", "device_model",
+)
+
+
+def _public_account(a):
+    if not isinstance(a, dict):
+        return {}
+    out = {k: a.get(k) for k in _PUBLIC_ACCOUNT_FIELDS if k in a}
+    if not out.get("device_brand") or not out.get("device_model"):
+        try:
+            _b, _m = _device_label_for(str(a.get("auth_uid") or a.get("uid") or ""))
+            if _b:
+                out.setdefault("device_brand", _b)
+            if _m:
+                out.setdefault("device_model", _m)
+        except Exception:
+            pass
+    return out
+
+
+def _require_login(request):
+    """Return a 401 JSON response when there is no session, else None."""
+    if _current_user(request) is None:
+        return aiohttp.web.json_response(
+            {"ok": False, "error": "Login required"}, status=401
+        )
+    return None
 
 
 # ==================== TEAMS STORAGE ====================
@@ -726,24 +771,18 @@ def cache_invalidate(uid: str) -> None:
 
 
 def _get_device_for_uid(uid: str) -> dict:
-    devs = {}
-    if os.path.exists(DEVICES_FILE):
-        try:
-            with open(DEVICES_FILE, "r", encoding="utf-8") as f:
-                d = json.load(f)
-                if isinstance(d, dict):
-                    devs = d
-        except Exception:
-            devs = {}
-    k = str(uid)
-    if k in devs and isinstance(devs[k], dict) and devs[k].get("unique_device_id"):
-        if not devs[k].get("client_ip"):
-            devs[k]["client_ip"] = random.choice([
-                f"103.{random.randint(4,15)}.{random.randint(0,255)}.{random.randint(1,254)}",
-                f"27.{random.randint(123,147)}.{random.randint(0,255)}.{random.randint(1,254)}",
-                f"202.{random.randint(134,140)}.{random.randint(0,255)}.{random.randint(1,254)}",
-            ])
-        return devs[k]
+    """Device profile for a uid, from the shared 28-model pool in br_engine.
+
+    Previously this always returned a single Xiaomi POCO X3 for every new
+    account, so the app.py login path sent the same "phone" for all bots.
+    Now it delegates to br_engine.get_device_for_account() (same pool and
+    same devices.json as the engine), falling back to the old single-model
+    dict only if br_engine is unavailable.
+    """
+    try:
+        return br_engine.get_device_for_account(str(uid))
+    except Exception:
+        pass
     nd = {
         "unique_device_id": f"Google|{uuid.uuid4()}",
         "client_ip": random.choice([
@@ -757,7 +796,16 @@ def _get_device_for_uid(uid: str) -> dict:
         "gpu_renderer": "Adreno (TM) 618",
         "system_software": "Android OS 10 / API-29 (QQ3A.200805.001/135998ea76)",
     }
-    devs[k] = nd
+    devs = {}
+    if os.path.exists(DEVICES_FILE):
+        try:
+            with open(DEVICES_FILE, "r", encoding="utf-8") as f:
+                d = json.load(f)
+                if isinstance(d, dict):
+                    devs = d
+        except Exception:
+            devs = {}
+    devs[str(uid)] = nd
     try:
         tmp = DEVICES_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -766,6 +814,15 @@ def _get_device_for_uid(uid: str) -> dict:
     except Exception:
         pass
     return nd
+
+
+def _device_label_for(uid: str):
+    """(brand, model) for a uid from the shared device pool, or ('','')."""
+    try:
+        d = br_engine.get_device_for_account(str(uid))
+        return (str(d.get("brand") or ""), str(d.get("model") or ""))
+    except Exception:
+        return ("", "")
 
 
 # ==================== NETWORK & DNS HELPERS ====================
@@ -1610,7 +1667,8 @@ async def get_payload(access_token: str, open_id: str, platform: Any, version: s
     dev = _get_device_for_uid(str(uid_hint or open_id))
     return build_login_and_data_payloads(
         access_token, open_id, platform, version, lang_code=lang_code, region=region,
-        client_ip=dev.get("client_ip"), device_id=dev.get("unique_device_id")
+        client_ip=dev.get("client_ip"), device_id=dev.get("unique_device_id"),
+        device_profile=dev
     )
 
 
@@ -1816,7 +1874,8 @@ async def process_account_uid_pass(uid: str, password: str, region_override: Opt
             dev = _get_device_for_uid(str(uid))
             major_payload, login_payload = build_login_and_data_payloads(
                 access_token, open_id, platform, app_version, region=region,
-                client_ip=dev.get("client_ip"), device_id=dev.get("unique_device_id")
+                client_ip=dev.get("client_ip"), device_id=dev.get("unique_device_id"),
+                device_profile=dev
             )
             res_json = await gl_major_login(major_payload, login_url, release_v)
             if res_json == "BANNED":
@@ -2198,14 +2257,24 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
 
 
 async def account_loop_guest(uid: str, password: str, region_override: Optional[str] = None,
-                             clan_override: Optional[str] = None, group_id: str = "default"):
+                             clan_override: Optional[str] = None, group_id: str = "default",
+                             start_delay: float = 0.0):
     uid_str = str(uid)
     bot_state.account_workers[uid_str] = asyncio.current_task()
+    _play_seconds = 0.0
+    _stagger_done = False
     while True:
+        if not _stagger_done:
+            _stagger_done = True
+            if start_delay and start_delay > 0:
+                bot_state.log(f"[KEEPALIVE] {uid_str} staggered start, waiting {start_delay:.0f}s before first login", "info")
+                await asyncio.sleep(start_delay)
+        _sess_start = time.time()
         try:
             bot_state.update_status(uid_str, "CONNECTING")
             ad = await process_account_uid_pass(uid_str, password, region_override)
             if ad == "BANNED":
+                _KEEPALIVE_BANNED_UIDS.add(uid_str)
                 bot_state.update_status(uid_str, "ERROR")
                 bot_state.log(f"[BANNED] Account {uid_str} banned — stopping worker", "error")
                 break
@@ -2216,6 +2285,21 @@ async def account_loop_guest(uid: str, password: str, region_override: Optional[
 
             bot_state.log(f"[AUTHENTICATED] {uid_str} ({ad.get('nickname')}) | Group: {group_id}", "success")
             await run_account_worker(ad, uid_str, region_override, clan_override, group_id=group_id)
+            _play_seconds += time.time() - _sess_start
+            # KEEP-ALIVE play/break cycle: after ~90 min of play, pause
+            # (status only) for 10-15 min WITHOUT stopping the worker or
+            # invalidating the token cache, so the next login reuses it.
+            if _play_seconds >= br_engine.KEEPALIVE_PLAY_MINUTES * 60.0:
+                _play_seconds = 0.0
+                _break_s = br_engine.keepalive_break_seconds()
+                if _break_s > 0:
+                    _was_paused = bot_state.is_paused(uid_str)
+                    if not _was_paused:
+                        bot_state.toggle_pause(uid_str, True)
+                    bot_state.log(f"[KEEPALIVE] {uid_str} play break {_break_s / 60.0:.0f} min (session kept, token cache kept)", "info")
+                    await asyncio.sleep(_break_s)
+                    if not _was_paused:
+                        bot_state.toggle_pause(uid_str, False)
             await asyncio.sleep(0.15)
 
         except asyncio.CancelledError:
@@ -2358,6 +2442,12 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
 
         # Launch workers for each bot
         _prog(f"[LAUNCH] Launching {len(accounts)} BR Glory bot workers into lobby...")
+        # ORIGINAL-DEVICE: pre-assign a different phone profile to each bot
+        # in this squad before any of them logs in.
+        try:
+            br_engine.get_devices_for_squad([str(a["uid"]) for a in accounts])
+        except Exception:
+            pass
         for i, a in enumerate(accounts):
             uid_s = str(a["uid"])
             acc_id_s = str(a.get("account_id") or uid_s)
@@ -2374,13 +2464,16 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 clan_id=str(clan_id),
             )
             bot_state.update_status(acc_id_s, "CONNECTING", 0)
+            # KEEP-ALIVE: stagger squad logins 5-20s apart (bot i waits
+            # i x 5-20s) instead of all four hitting MajorLogin at once.
+            _delay = br_engine.keepalive_stagger_delay(i)
             task = asyncio.create_task(br_engine.account_loop_guest(
                 uid_s, a["password"],
                 region_override=region, clan_override=clan_id,
-                group_id=gid
+                group_id=gid, start_delay=_delay
             ))
             bot_state.account_workers[uid_s] = task
-            _prog(f"   [OK] Bot worker {i+1}/{len(accounts)} active (UID: {a['uid']})")
+            _prog(f"   [OK] Bot worker {i+1}/{len(accounts)} active (UID: {a['uid']}, staggered +{_delay:.0f}s)")
 
         bot_state.create_meta["stage_text"] = f"Group ready · {len(accounts)}/{count} bots live!"
         _prog(f"[READY] All {len(accounts)} INFINITY BR Rank Glory bots active & matchmaking!")
@@ -2462,6 +2555,9 @@ def _resolve_weekly_baseline(ch: dict, cur_t: int, cur_w: int) -> int:
 
 
 async def api_stats(request):
+    auth_err = _require_login(request)
+    if auth_err is not None:
+        return auth_err
     accs = list(bot_state.accounts.values())
     online = sum(
         1 for a in accs
@@ -2531,7 +2627,8 @@ async def api_stats(request):
             b_glory = int(ac.get("clan_glory") or 0)
         ac["clan_glory"] = b_glory
         real_bots_glory += b_glory
-        enriched_accs.append(ac)
+        # Never send stored credentials/tokens to the browser/app.
+        enriched_accs.append(_public_account(ac))
 
     data = {
         "accounts": enriched_accs,
@@ -2568,7 +2665,8 @@ async def api_state(request):
         "creating": bot_state.creating,
         "create_meta": bot_state.create_meta,
         "create_progress": bot_state.create_progress[-40:],
-        "accounts": list(bot_state.accounts.values()),
+        # Same sanitising as /api/stats: never expose stored credentials/tokens.
+        "accounts": [_public_account(a) for a in bot_state.accounts.values()],
         "team_groups": list(_team_states.keys()),
     }
     return aiohttp.web.json_response(data)
@@ -2713,6 +2811,11 @@ async def api_account_restart(request):
             pwd = str(cred.get("auth_password") or cred.get("password") or "")
             launch_uid = str(cred.get("auth_uid") or cred.get("uid") or launch_uid)
             reg = reg or cred.get("region")
+        # KEEP-ALIVE: never restart a banned account — a fresh login only
+        # re-confirms the ban, it never revives the bot.
+        if _keepalive_is_banned(uid) or _keepalive_is_banned(resolved_key) or _keepalive_is_banned(launch_uid):
+            bot_state.log(f"[KEEPALIVE] Restart skipped for banned account {launch_uid}", "warning")
+            return aiohttp.web.json_response({"ok": False, "error": "Account is banned — restart skipped, new bot required"})
         if pwd:
             task = asyncio.create_task(br_engine.account_loop_guest(
                 launch_uid, pwd, region_override=reg, clan_override=clan, group_id=gid
@@ -2835,6 +2938,9 @@ async def api_start_guild(request):
 
 
 async def api_teams(request):
+    auth_err = _require_login(request)
+    if auth_err is not None:
+        return auth_err
     teams = load_all_team_files()
     hist = _load_clan_history()
     now = time.time()
@@ -2916,6 +3022,8 @@ async def api_teams(request):
                 "gained_glory": mg_gain,
                 "in_guild": in_guild,
                 "last_match_time": live.get("last_match_time") or "Ready",
+                "device_brand": live.get("device_brand") or _device_label_for(auid)[0],
+                "device_model": live.get("device_model") or _device_label_for(auid)[1],
             })
 
         # 4 bots share 1 squad match -> deduplicate squad active/done counts using max across squad bots
@@ -2950,6 +3058,12 @@ async def api_teams(request):
 
         squad_gid = str(t.get("group_id") or cid or "default")
         matched_cnt = sum(1 for b in bots_live if b.get("in_guild"))
+        # The stored team file holds full account records (password, JWT,
+        # server addresses, AES keys). The pages only need uid/nickname,
+        # which bots_live already carries, so strip the raw accounts here.
+        t_copy["accounts"] = [
+            _public_account(a) for a in t.get("accounts", [])
+        ]
         t_copy["group_id"] = squad_gid
         t_copy["clan_name"] = c_summary["clan_name"]
         t_copy["clan_info"] = c_summary
@@ -3031,13 +3145,51 @@ async def api_team_delete(request):
     return aiohttp.web.json_response({"ok": True, "deleted": len(paths)})
 
 
+# ==================== KEEP-ALIVE (2026-12-11) ====================
+# Keep bots alive longer by avoiding fresh logins. Evidence: banned bots kept
+# playing on cached tokens until a restart/redeploy forced a fresh MajorLogin,
+# which exposed the bans (35 bots on 2026-12-10, 4 more on 2026-12-11 02:41
+# after a squad restart). Stagger + post-match pause + play/break live in
+# br_engine (keepalive_stagger_delay / keepalive_post_match_delay /
+# keepalive_break_seconds); this file only guards restarts against banned
+# accounts and staggers the workers it launches.
+_KEEPALIVE_BANNED_UIDS: set = set()
+
+
+def _keepalive_is_banned(uid: str) -> bool:
+    """True if `uid` was ever marked [BANNED] in the panel logs.
+
+    The set survives the 600-entry log cap, so a ban recorded earlier in the
+    day still blocks a restart later. Never respawn a banned worker: a fresh
+    login is what confirms the ban to Garena and it can never come back.
+    """
+    u = str(uid or "").strip()
+    if not u:
+        return False
+    if u in _KEEPALIVE_BANNED_UIDS:
+        return True
+    for entry in list(bot_state.logs):
+        msg = str((entry or {}).get("message", ""))
+        if "[BANNED]" in msg and u in msg:
+            _KEEPALIVE_BANNED_UIDS.add(u)
+            return True
+    return False
+
+
 def _restart_team_accounts(t: dict) -> int:
     """Cancel existing workers/matches for a team dict and respawn fresh loops."""
     reg = str(t.get("region") or "BD").upper()
     clan = str(t.get("clan_id") or "")
     gid = str(t.get("group_id") or clan or "default")
     affected = 0
-    for a in t.get("accounts", []):
+    skipped_banned = 0
+    # ORIGINAL-DEVICE: pre-assign a different phone profile to each bot in
+    # this squad before any of them logs in again.
+    try:
+        br_engine.get_devices_for_squad([str(a.get("uid")) for a in t.get("accounts", []) if a.get("uid")])
+    except Exception:
+        pass
+    for _idx, a in enumerate(t.get("accounts", [])):
         u = str(a.get("uid") or "")
         aid = str(a.get("account_id") or "")
         pwd = str(a.get("password") or "")
@@ -3055,18 +3207,32 @@ def _restart_team_accounts(t: dict) -> int:
                 except Exception:
                     pass
                 bot_state.account_workers.pop(k, None)
+        # KEEP-ALIVE: never respawn a banned worker. Its log already shows
+        # [BANNED]; a fresh login only re-confirms the ban, it never revives it.
+        if _keepalive_is_banned(u) or _keepalive_is_banned(aid):
+            skipped_banned += 1
+            bot_state.log(f"[KEEPALIVE] Skipping restart for banned account {u or aid} — new bot required", "warning")
+            continue
         if u and pwd:
+            # KEEP-ALIVE: stagger squad logins 5-20s apart, not all at once.
+            _delay = br_engine.keepalive_stagger_delay(_idx)
             task = asyncio.create_task(br_engine.account_loop_guest(
-                u, pwd, region_override=reg, clan_override=clan, group_id=gid
+                u, pwd, region_override=reg, clan_override=clan, group_id=gid,
+                start_delay=_delay
             ))
             bot_state.account_workers[u] = task
             bot_state.update_status(resolved, "CONNECTING", 0)
             affected += 1
+    if skipped_banned:
+        bot_state.log(f"[KEEPALIVE] Squad #{gid}: restarted {affected}, skipped {skipped_banned} banned", "warning")
     bot_state.log(f"[SQUAD] Restarted squad #{gid} ({affected} bots)", "info")
     return affected
 
 
 async def api_team_action(request):
+    auth_err = _require_login(request)
+    if auth_err is not None:
+        return auth_err
     try:
         body = await request.json()
         group_id = str(body.get("group_id") or "").strip()

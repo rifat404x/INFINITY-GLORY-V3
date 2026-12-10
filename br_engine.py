@@ -123,6 +123,26 @@ def _is_valid_jwt(tok):
     return isinstance(tok, str) and len(tok) > 100 and tok.startswith('eyJ') and tok.count('.') == 2
 
 
+def _jwt_seconds_left(tok):
+    """Seconds until a JWT `exp` claim, or None if it cannot be read.
+
+    Only the payload is decoded (no signature check). Used to decide
+    whether a cached token is still usable before forcing a fresh login.
+    """
+    try:
+        if not isinstance(tok, str) or tok.count('.') != 2:
+            return None
+        payload = tok.split('.')[1]
+        payload += '=' * (-len(payload) % 4)
+        data = json.loads(base64.urlsafe_b64decode(payload).decode('utf-8'))
+        exp = data.get('exp')
+        if exp is None:
+            return None
+        return float(exp) - time.time()
+    except Exception:
+        return None
+
+
 def _migrate_data_to_volume():
     """On first boot with a volume attached (DATA_DIR=/data), seed the empty
     volume from the data files bundled in the repo. Never overwrites files
@@ -166,6 +186,18 @@ BR_MAP_ID = 1
 ANTI_AFK_MIN_INTERVAL = 1.8
 ANTI_AFK_MAX_INTERVAL = 3.5
 MATCH_SEARCH_TIMEOUT = 45.0
+# KEEP-ALIVE (2026-12-11): keep bots alive longer by avoiding fresh logins.
+# Evidence: banned bots kept playing on cached tokens until a restart /
+# redeploy forced a fresh MajorLogin, which exposed the bans (35 bots on
+# 2026-12-10, 4 more on 2026-12-11 02:41 after a squad restart).
+KEEPALIVE_ENABLED = True
+KEEPALIVE_STAGGER_MIN = 5.0
+KEEPALIVE_STAGGER_MAX = 20.0
+KEEPALIVE_POST_MATCH_MIN = 10.0
+KEEPALIVE_POST_MATCH_MAX = 40.0
+KEEPALIVE_PLAY_MINUTES = 90.0
+KEEPALIVE_BREAK_MIN = 10.0
+KEEPALIVE_BREAK_MAX = 15.0
 MATCH_WATCHDOG_CHECK = 10.0
 REGION_ROTATION_LIST = ['ID', 'SG', 'TH', 'MY', 'VN', 'PH']
 REGION_ROTATE_EVERY_N = 2
@@ -238,6 +270,41 @@ def bypass_human_reconnect_delay(attempt):
     if not (SAFE_PLAY_MODE and BYPASS_TIMING_JITTER):
         return min(attempt * 0.15, 0.5)
     return max(0.05, min(attempt * 0.15, 0.5) + random.uniform(-0.04, 0.08))
+
+
+def keepalive_stagger_delay(index):
+    """Delay (s) before squad member `index` (0-based) first logs in.
+
+    Staggers a squad 5-20s apart so all four bots never hit MajorLogin
+    as one burst. Returns 0 when keep-alive is disabled.
+    """
+    if not KEEPALIVE_ENABLED:
+        return 0.0
+    return float(index) * random.uniform(KEEPALIVE_STAGGER_MIN, KEEPALIVE_STAGGER_MAX)
+
+
+def keepalive_post_match_delay(play_profile=None):
+    """Human-like pause (s) between matches instead of instant re-queue.
+
+    With a per-bot play profile, each bot waits in its own range instead
+    of all four sharing one global range.
+    """
+    if not KEEPALIVE_ENABLED:
+        return NEW_MATCH_DELAY
+    if isinstance(play_profile, dict):
+        lo = float(play_profile.get('post_match_min') or KEEPALIVE_POST_MATCH_MIN)
+        hi = float(play_profile.get('post_match_max') or KEEPALIVE_POST_MATCH_MAX)
+        if hi < lo:
+            lo, hi = hi, lo
+        return random.uniform(lo, hi)
+    return random.uniform(KEEPALIVE_POST_MATCH_MIN, KEEPALIVE_POST_MATCH_MAX)
+
+
+def keepalive_break_seconds():
+    """Length (s) of a play break: 10-15 random minutes. 0 if disabled."""
+    if not KEEPALIVE_ENABLED:
+        return 0.0
+    return random.uniform(KEEPALIVE_BREAK_MIN, KEEPALIVE_BREAK_MAX) * 60.0
 GEN_uVer = '2018.4.12f1'
 GEN_GameVer = '1.132.21'
 GEN_ReleaseVer = 'OB55'
@@ -480,14 +547,169 @@ def _load_devices_cache_once():
             _DEVICES_MEMORY_CACHE = {}
     _DEVICES_CACHE_LOADED = True
 
+
+# ORIGINAL-DEVICE SYSTEM (2026-12-11): one distinct real-phone profile per
+# bot ID, all inside this panel. Every squad member gets a DIFFERENT
+# brand+model so Garena never sees four "phones" with the same fingerprint
+# logging in from one place. Profiles are code-generated device data, NOT a
+# real physical phone — Garena sees the profile fields in the login payload,
+# never hardware. Fields: brand, model, gpu, os, screen_w, screen_h, dpi,
+# memory MB, processor details, gpu_version.
+DEVICE_PROFILES = [
+    ('Samsung', 'SM-E135F', 'Mali-G52', 'Android OS 14 / API-34', 1672, 750, '338', 3702, 'ARMv7 VFPv3 NEON | 2002 | 8', 'OpenGL ES 3.2 v1.r38p1-01bet0-mbs2v41_0.6d20ec041e51b2f2d25dfc265586ebe8'),
+    ('Samsung', 'SM-G998B', 'Adreno (TM) 660', 'Android OS 12 / API-31', 2400, 1080, '400', 5602, 'ARM64 FP ASIMD AES | 2840 | 8', 'OpenGL ES 3.2'),
+    ('Samsung', 'SM-M135F', 'Mali-G68', 'Android OS 13 / API-33', 2400, 1080, '400', 5800, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Samsung', 'SM-A546E', 'Mali-G68 MP5', 'Android OS 14 / API-34', 2340, 1080, '390', 6000, 'ARM64 FP ASIMD AES | 2850 | 8', 'OpenGL ES 3.2'),
+    ('Samsung', 'SM-S901E', 'Adreno (TM) 730', 'Android OS 13 / API-33', 2340, 1080, '425', 6144, 'ARM64 FP ASIMD AES | 3000 | 8', 'OpenGL ES 3.2'),
+    ('Xiaomi', '2201122G', 'Adreno (TM) 730', 'Android OS 13 / API-33', 2400, 1080, '400', 6144, 'ARM64 FP ASIMD AES | 3000 | 8', 'OpenGL ES 3.2'),
+    ('Xiaomi', 'Redmi Note 12 Pro', 'Adreno (TM) 618', 'Android OS 13 / API-33', 2400, 1080, '395', 5800, 'ARM64 FP ASIMD AES | 2900 | 8', 'OpenGL ES 3.1'),
+    ('Xiaomi', '2210132G', 'Adreno (TM) 619', 'Android OS 12 / API-31', 2400, 1080, '395', 5800, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Poco', 'M2102J20SG', 'Adreno (TM) 660', 'Android OS 13 / API-33', 2400, 1080, '395', 5602, 'ARM64 FP ASIMD AES | 2960 | 8', 'OpenGL ES 3.2'),
+    ('Poco', 'M4 Pro 5G', 'Mali-G57 MC2', 'Android OS 12 / API-31', 2400, 1080, '395', 5600, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Realme', 'RMX3700', 'Mali-G710', 'Android OS 14 / API-34', 2412, 1080, '394', 5800, 'ARM64 FP ASIMD AES | 2850 | 8', 'OpenGL ES 3.2'),
+    ('Realme', 'RMX3630', 'Adreno (TM) 610', 'Android OS 12 / API-31', 2400, 1080, '393', 5500, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.1'),
+    ('Realme', 'RMX3363', 'Adreno (TM) 650', 'Android OS 12 / API-31', 2400, 1080, '402', 6000, 'ARM64 FP ASIMD AES | 2900 | 8', 'OpenGL ES 3.2'),
+    ('Realme', 'RMX3561', 'Mali-G57 MC2', 'Android OS 13 / API-33', 2400, 1080, '392', 5800, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('OnePlus', 'CPH2451', 'Adreno (TM) 740', 'Android OS 13 / API-33', 2340, 1080, '410', 6400, 'ARM64 FP ASIMD AES | 3100 | 8', 'OpenGL ES 3.2'),
+    ('OnePlus', 'CPH2411', 'Adreno (TM) 730', 'Android OS 13 / API-33', 2412, 1080, '402', 6144, 'ARM64 FP ASIMD AES | 3000 | 8', 'OpenGL ES 3.2'),
+    ('OnePlus', 'CPH2449', 'Adreno (TM) 660', 'Android OS 12 / API-31', 2412, 1080, '410', 6000, 'ARM64 FP ASIMD AES | 2960 | 8', 'OpenGL ES 3.2'),
+    ('Vivo', 'V2203', 'Mali-G710', 'Android OS 12 / API-31', 2376, 1080, '398', 5500, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Vivo', 'V2149', 'Adreno (TM) 642L', 'Android OS 13 / API-33', 2400, 1080, '396', 5800, 'ARM64 FP ASIMD AES | 2900 | 8', 'OpenGL ES 3.2'),
+    ('Vivo', 'V2229', 'Adreno (TM) 619', 'Android OS 13 / API-33', 2400, 1080, '398', 6000, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Vivo', 'V2111', 'Mali-G57 MC2', 'Android OS 12 / API-31', 2408, 1080, '397', 5800, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Oppo', 'CPH2477', 'Adreno (TM) 642L', 'Android OS 13 / API-33', 2412, 1080, '394', 6000, 'ARM64 FP ASIMD AES | 2900 | 8', 'OpenGL ES 3.2'),
+    ('Oppo', 'CPH2387', 'Mali-G57 MC2', 'Android OS 12 / API-31', 2400, 1080, '393', 5600, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Oppo', 'CPH2209', 'Adreno (TM) 619', 'Android OS 12 / API-31', 2400, 1080, '395', 5600, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Asus', 'ASUS_AI2501_B', 'Adreno (TM) 640', 'Android OS 12 / API-31', 2340, 1080, '400', 6000, 'ARM64 FP ASIMD AES | 2900 | 8', 'OpenGL ES 3.2'),
+    ('Tecno', 'KI5', 'Mali-G57 MC2', 'Android OS 13 / API-33', 2400, 1080, '395', 5800, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Infinix', 'X6833B', 'Mali-G57 MC2', 'Android OS 13 / API-33', 2400, 1080, '392', 5600, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.2'),
+    ('Infinix', 'X692', 'Adreno (TM) 610', 'Android OS 12 / API-31', 2400, 1080, '390', 5500, 'ARM64 FP ASIMD AES | 2800 | 8', 'OpenGL ES 3.1'),
+]
+
+# Per-bot play profiles (2026-12-11): each bot gets its own randomised
+# movement/AFK/post-match ranges, persisted per account, so squad-mates do
+# not move, wait or re-queue identically. Stored in play_profiles.json.
+PLAY_PROFILES_FILE = os.path.join(DATA_DIR, 'play_profiles.json')
+_PLAY_PROFILE_CACHE: Dict[str, dict] = {}
+_PLAY_PROFILE_CACHE_LOADED = False
+
+
+def _load_play_profiles_once():
+    global _PLAY_PROFILE_CACHE, _PLAY_PROFILE_CACHE_LOADED
+    if _PLAY_PROFILE_CACHE_LOADED:
+        return
+    if os.path.exists(PLAY_PROFILES_FILE):
+        try:
+            with open(PLAY_PROFILES_FILE, 'r', encoding='utf-8') as f:
+                d = json.load(f)
+                if isinstance(d, dict):
+                    _PLAY_PROFILE_CACHE = d
+        except Exception:
+            _PLAY_PROFILE_CACHE = {}
+    _PLAY_PROFILE_CACHE_LOADED = True
+
+
+def _normalise_state_chances(raw):
+    keys = ('idle', 'walk', 'run', 'sprint', 'jump', 'crouch', 'prone')
+    vals = [max(0.01, float(raw.get(k, 0.1) or 0.1)) for k in keys]
+    tot = sum(vals) or 1.0
+    return {k: round(v / tot, 4) for k, v in zip(keys, vals)}
+
+
+def get_play_profile_for_account(account_identifier):
+    """Per-bot play profile, created once and persisted per account.
+
+    Never re-rolled for an account that already has one, so a bot keeps
+    playing like the same 'player' every session.
+    """
+    _load_play_profiles_once()
+    key = str(account_identifier)
+    if key in _PLAY_PROFILE_CACHE and isinstance(_PLAY_PROFILE_CACHE[key], dict):
+        return _PLAY_PROFILE_CACHE[key]
+    chances = _normalise_state_chances({
+        'idle': random.uniform(0.06, 0.14),
+        'walk': random.uniform(0.22, 0.34),
+        'run': random.uniform(0.26, 0.38),
+        'sprint': random.uniform(0.06, 0.14),
+        'jump': random.uniform(0.05, 0.12),
+        'crouch': random.uniform(0.03, 0.09),
+        'prone': random.uniform(0.03, 0.09),
+    })
+    prof = {
+        'speed_min': round(random.uniform(0.9, 1.1), 2),
+        'speed_max': round(random.uniform(1.2, 1.6), 2),
+        'speed_roll_every': round(random.uniform(3.0, 6.0), 1),
+        'afk_min': round(random.uniform(1.5, 2.5), 2),
+        'afk_max': round(random.uniform(3.0, 5.0), 2),
+        'pattern': random.choice(['circle', 'circle', 'random']),
+        'radius': int(random.randint(150, 220)),
+        'tick_ms': int(random.randint(200, 300)),
+        'post_match_min': round(random.uniform(10.0, 20.0), 1),
+        'post_match_max': round(random.uniform(25.0, 50.0), 1),
+        'state_chances': chances,
+    }
+    if prof['speed_max'] < prof['speed_min']:
+        prof['speed_min'], prof['speed_max'] = prof['speed_max'], prof['speed_min']
+    _PLAY_PROFILE_CACHE[key] = prof
+    _bg_write_json(PLAY_PROFILES_FILE, dict(_PLAY_PROFILE_CACHE), indent=2)
+    return prof
+
+
+def get_devices_for_squad(account_identifiers):
+    """Assign a DIFFERENT device profile to every bot in one squad.
+
+    Saved profiles are never re-rolled: an account that already has a
+    device keeps it. Accounts without one get a profile whose
+    (brand, model) is not used by any other bot in this squad. If two
+    accounts already saved the SAME model before this system existed,
+    both keep their saved profile (re-rolling would break their saved
+    identity) and a warning is logged — new squads never hit this.
+    Returns {uid: device dict}.
+    """
+    _load_devices_cache_once()
+    uids = [str(u) for u in (account_identifiers or [])]
+    used = set()
+    for u in uids:
+        d = _DEVICES_MEMORY_CACHE.get(u)
+        if isinstance(d, dict) and d.get('brand') and d.get('model'):
+            used.add((str(d['brand']), str(d['model'])))
+    out = {}
+    for u in uids:
+        if u in _DEVICES_MEMORY_CACHE and isinstance(_DEVICES_MEMORY_CACHE[u], dict):
+            out[u] = _DEVICES_MEMORY_CACHE[u]
+            continue
+        pool = [p for p in DEVICE_PROFILES if (p[0], p[1]) not in used]
+        if not pool:
+            pool = list(DEVICE_PROFILES)
+        chosen = random.choice(pool)
+        out[u] = _make_device_from_profile(chosen)
+        used.add((chosen[0], chosen[1]))
+        _DEVICES_MEMORY_CACHE[u] = out[u]
+    _bg_write_json(DEVICES_FILE, dict(_DEVICES_MEMORY_CACHE), indent=2)
+    seen = {}
+    for u in uids:
+        d = out.get(u) or {}
+        k = (str(d.get('brand')), str(d.get('model')))
+        if k in seen and k != ('', ''):
+            print_warning(f'[DEVICE] Squad collision: {u} and {seen[k]} share {k[0]} {k[1]} (both pre-saved, kept as-is)')
+        seen[k] = u
+    return out
+
+
+def _make_device_from_profile(profile):
+    brand, model, gpu, os_ver, sw, sh, dpi, mem, proc, gpu_ver = profile
+    return {'unique_device_id': f'Google|{uuid.uuid4()}', 'brand': brand, 'model': model, 'gpu_renderer': gpu, 'gpu_version': gpu_ver, 'system_software': os_ver, 'screen_width': sw, 'screen_height': sh, 'screen_dpi': dpi, 'memory': mem, 'processor_details': proc, 'client_ip': random.choice([f'103.{random.randint(4, 15)}.{random.randint(0, 255)}.{random.randint(1, 254)}', f'27.{random.randint(123, 147)}.{random.randint(0, 255)}.{random.randint(1, 254)}', f'202.{random.randint(134, 140)}.{random.randint(0, 255)}.{random.randint(1, 254)}', f'110.{random.randint(232, 235)}.{random.randint(0, 255)}.{random.randint(1, 254)}'])}
+
 def get_device_for_account(account_identifier):
     _load_devices_cache_once()
     key = str(account_identifier)
     if key in _DEVICES_MEMORY_CACHE and isinstance(_DEVICES_MEMORY_CACHE[key], dict):
         return _DEVICES_MEMORY_CACHE[key]
-    dev_list = [('Samsung', 'SM-E135F', 'Mali-G52', 'Android OS 14 / API-34', 1672, 750, '338', 3702, 'ARMv7 VFPv3 NEON | 2002 | 8'), ('Samsung', 'SM-G998B', 'Adreno (TM) 660', 'Android OS 12 / API-31', 2400, 1080, '400', 5602, 'ARM64 FP ASIMD AES | 2840 | 8'), ('Xiaomi', '2201122G', 'Adreno (TM) 730', 'Android OS 13 / API-33', 2400, 1080, '400', 6144, 'ARM64 FP ASIMD AES | 3000 | 8'), ('Realme', 'RMX3700', 'Mali-G710', 'Android OS 14 / API-34', 2412, 1080, '394', 5800, 'ARM64 FP ASIMD AES | 2850 | 8'), ('OnePlus', 'CPH2451', 'Adreno (TM) 740', 'Android OS 13 / API-33', 2340, 1080, '410', 6400, 'ARM64 FP ASIMD AES | 3100 | 8'), ('Vivo', 'V2203', 'Mali-G710', 'Android OS 12 / API-31', 2376, 1080, '398', 5500, 'ARM64 FP ASIMD AES | 2800 | 8'), ('Poco', 'M2102J20SG', 'Adreno (TM) 660', 'Android OS 13 / API-33', 2400, 1080, '395', 5602, 'ARM64 FP ASIMD AES | 2960 | 8')]
-    brand, model, gpu, os_ver, sw, sh, dpi, mem, proc = random.choice(dev_list)
-    dev = {'unique_device_id': f'Google|{uuid.uuid4()}', 'brand': brand, 'model': model, 'gpu_renderer': gpu, 'system_software': os_ver, 'screen_width': sw, 'screen_height': sh, 'screen_dpi': dpi, 'memory': mem, 'processor_details': proc, 'client_ip': random.choice([f'103.{random.randint(4, 15)}.{random.randint(0, 255)}.{random.randint(1, 254)}', f'27.{random.randint(123, 147)}.{random.randint(0, 255)}.{random.randint(1, 254)}', f'202.{random.randint(134, 140)}.{random.randint(0, 255)}.{random.randint(1, 254)}', f'110.{random.randint(232, 235)}.{random.randint(0, 255)}.{random.randint(1, 254)}'])}
+    # ORIGINAL-DEVICE: draw from the 28-model pool (was 7, so squads kept
+    # colliding on the same model). A saved device is returned above and is
+    # never re-rolled; squad-level distinctness is enforced by
+    # get_devices_for_squad() at launch time.
+    dev = _make_device_from_profile(random.choice(DEVICE_PROFILES))
     _DEVICES_MEMORY_CACHE[key] = dev
     _bg_write_json(DEVICES_FILE, dict(_DEVICES_MEMORY_CACHE), indent=2)
     return dev
@@ -2194,9 +2416,17 @@ async def build_movement_packet_2001(key_bytes, msg_key, player_state, x, y, z, 
 class MovementTracker:
     PLAYER_STATE = {'idle': 0, 'walk': 1, 'run': 2, 'sprint': 3, 'jump': 4, 'crouch': 5, 'prone': 6}
 
-    def __init__(self, pattern='circle', radius=180):
-        self.pattern = pattern
-        self.radius = int(radius)
+    def __init__(self, pattern='circle', radius=180, play_profile=None):
+        # Per-bot play profile (ORIGINAL-DEVICE system): each bot moves at
+        # its own speed, picks states with its own chances, and waits its
+        # own durations, instead of every bot sharing the module globals.
+        self._pp = play_profile if isinstance(play_profile, dict) else {}
+        self.pattern = self._pp.get('pattern') or pattern
+        self.radius = int(self._pp.get('radius') or radius)
+        self.speed_min = float(self._pp.get('speed_min') or MOVEMENT_SPEED_MIN)
+        self.speed_max = float(self._pp.get('speed_max') or MOVEMENT_SPEED_MAX)
+        self.speed_roll_every = float(self._pp.get('speed_roll_every') or MOVEMENT_UPDATE_SPEED_EVERY)
+        self.state_chances = self._pp.get('state_chances') or {}
         self.tick = 0
         self.counter = 0
         self.angle = random.uniform(0, 6.2832)
@@ -2210,22 +2440,23 @@ class MovementTracker:
 
     def _roll_new_speed(self):
         try:
-            lo, hi = (float(MOVEMENT_SPEED_MIN), float(MOVEMENT_SPEED_MAX))
+            lo, hi = (float(self.speed_min), float(self.speed_max))
             if hi < lo:
                 lo, hi = (hi, lo)
             self.speed_multiplier = round(random.uniform(lo, hi), 2)
         except Exception:
             self.speed_multiplier = 1.0
-        self._next_speed_roll = time.time() + MOVEMENT_UPDATE_SPEED_EVERY
+        self._next_speed_roll = time.time() + float(self.speed_roll_every or MOVEMENT_UPDATE_SPEED_EVERY)
 
     def _pick_next_state(self):
         r = random.random()
-        ci = MOVEMENT_STATE_IDLE_CHANCE
-        cw = ci + MOVEMENT_STATE_WALK_CHANCE
-        cr = cw + MOVEMENT_STATE_RUN_CHANCE
-        cs = cr + MOVEMENT_STATE_SPRINT_CHANCE
-        cj = cs + MOVEMENT_STATE_JUMP_CHANCE
-        cc = cj + MOVEMENT_STATE_CROUCH_CHANCE
+        ch = self.state_chances if isinstance(self.state_chances, dict) and self.state_chances else {}
+        ci = float(ch.get('idle', MOVEMENT_STATE_IDLE_CHANCE))
+        cw = ci + float(ch.get('walk', MOVEMENT_STATE_WALK_CHANCE))
+        cr = cw + float(ch.get('run', MOVEMENT_STATE_RUN_CHANCE))
+        cs = cr + float(ch.get('sprint', MOVEMENT_STATE_SPRINT_CHANCE))
+        cj = cs + float(ch.get('jump', MOVEMENT_STATE_JUMP_CHANCE))
+        cc = cj + float(ch.get('crouch', MOVEMENT_STATE_CROUCH_CHANCE))
         if r < ci:
             return ('idle', random.uniform(0.6, 1.6))
         elif r < cw:
@@ -2285,7 +2516,7 @@ class MovementTracker:
 async def movement_worker(sock, ip, port, udp_key_bytes, match_code, account_id, stop_event, match_index):
     loop = asyncio.get_event_loop()
     addr = (ip, port)
-    tracker = MovementTracker(pattern=MOVEMENT_PATTERN, radius=MOVEMENT_RADIUS)
+    tracker = MovementTracker(pattern=MOVEMENT_PATTERN, radius=MOVEMENT_RADIUS, play_profile=get_play_profile_for_account(account_id))
     sent = 0
     try:
         await asyncio.sleep(bypass_jitter(3.0, 0.5))
@@ -2352,7 +2583,8 @@ async def anti_afk_worker(sock, ip, port, udp_key_bytes, match_code, account_id,
             try:
                 if await send_anti_afk_fire(sock, addr, udp_key_bytes, match_code, account_id):
                     fires += 1
-                w = random.uniform(ANTI_AFK_MIN_INTERVAL, ANTI_AFK_MAX_INTERVAL)
+                _pp = get_play_profile_for_account(account_id)
+                w = random.uniform(float(_pp.get('afk_min') or ANTI_AFK_MIN_INTERVAL), float(_pp.get('afk_max') or ANTI_AFK_MAX_INTERVAL))
                 w = bypass_packet_jitter(w, 0.25)
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=w)
@@ -3687,17 +3919,26 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         fresh = cache_get(str(current_account_data['account_id']))
                     if fresh:
                         if time.time() - session_loaded_at >= TOKEN_CACHE_TTL:
-                            print_warning(f'[FUNC] Session age >{TOKEN_CACHE_TTL}s for {uid_str} -> forcing fresh MajorLogin')
-                            try:
-                                if current_account_data.get('auth_uid'):
-                                    cache_invalidate(str(current_account_data['auth_uid']))
-                                if current_account_data.get('auth_token'):
-                                    cache_invalidate(f"tok_{current_account_data['auth_token'][:20]}")
-                                if current_account_data.get('account_id'):
-                                    cache_invalidate(str(current_account_data['account_id']))
-                            except Exception:
-                                pass
-                            raise ConnectionError('Cache expired')
+                            # KEEP-ALIVE: only force a fresh MajorLogin when the
+                            # cached JWT itself is about to expire (<30 min).
+                            # The old fixed 6h timer forced a fresh login (and
+                            # ban exposure) while the token was still valid.
+                            _exp_left = _jwt_seconds_left(fresh.get('token'))
+                            if _exp_left is not None and _exp_left > 1800:
+                                print_warning(f'[FUNC] Session age >{TOKEN_CACHE_TTL}s for {uid_str} but JWT valid {_exp_left / 3600:.1f}h more -> reusing cached token')
+                                session_loaded_at = time.time()
+                            else:
+                                print_warning(f'[FUNC] Session age >{TOKEN_CACHE_TTL}s for {uid_str} -> forcing fresh MajorLogin')
+                                try:
+                                    if current_account_data.get('auth_uid'):
+                                        cache_invalidate(str(current_account_data['auth_uid']))
+                                    if current_account_data.get('auth_token'):
+                                        cache_invalidate(f"tok_{current_account_data['auth_token'][:20]}")
+                                    if current_account_data.get('account_id'):
+                                        cache_invalidate(str(current_account_data['account_id']))
+                                except Exception:
+                                    pass
+                                raise ConnectionError('Cache expired')
                         current_account_data = fresh
                         if fresh.get('functional_addrs') and ':' in str(fresh['functional_addrs']):
                             ip, port = str(fresh['functional_addrs']).split(':', 1)
@@ -3898,20 +4139,16 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                 ts['consecutive_search_timeouts'] = int(ts.get('consecutive_search_timeouts', 0)) + 1
                                 c_timeouts = ts['consecutive_search_timeouts']
                             if c_timeouts >= 2:
-                                print_warning(f'[SEARCH] {c_timeouts}x search timeouts -> refreshing login session for squad')
+                                # KEEP-ALIVE: do NOT invalidate the token cache here.
+                                # Invalidating forced a fresh MajorLogin on the next
+                                # loop, which is exactly what exposes Garena bans.
+                                # Re-form the team on the live session instead; the
+                                # cached token stays valid for the next login.
+                                print_warning(f'[SEARCH] {c_timeouts}x search timeouts -> re-forming squad on live session (token cache kept)')
                                 async with ts['lock']:
                                     ts['consecutive_search_timeouts'] = 0
-                                    for _pinfo in ts['peers'].values():
-                                        _pd = _pinfo.get('data') or {}
-                                        for _ck in (_pd.get('auth_uid'), _pd.get('account_id')):
-                                            if _ck:
-                                                cache_invalidate(str(_ck))
-                                if current_account_data:
-                                    for _ck in (current_account_data.get('auth_uid'), current_account_data.get('account_id')):
-                                        if _ck:
-                                            cache_invalidate(str(_ck))
-                                await _trigger_squad_restart(ts, f'No match in {int(MATCH_SEARCH_TIMEOUT)}s x{c_timeouts} -> refreshing session')
-                                raise ConnectionError('Cache expired')
+                                await _trigger_squad_restart(ts, f'No match in {int(MATCH_SEARCH_TIMEOUT)}s x{c_timeouts} -> re-forming squad')
+                                raise ConnectionError('Search timeout 90s - restart')
                             await _trigger_squad_restart(ts, f'No match in {int(MATCH_SEARCH_TIMEOUT)}s -> restarting search')
                             raise ConnectionError('Search timeout 90s - restart')
                     try:
@@ -4023,7 +4260,9 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                     ts['peers'].pop(uid_str, None)
                                 await _team_member_leave(uid_str, ts=ts)
                                 await _close_writer_fast(writer)
-                                await asyncio.sleep(NEW_MATCH_DELAY)
+                                _pm_wait = keepalive_post_match_delay(get_play_profile_for_account(uid_str))
+                                print_info(f'[KEEPALIVE] {uid_str} post-match pause {_pm_wait:.0f}s before next search')
+                                await asyncio.sleep(_pm_wait)
                                 reconnects = 0
                                 reconnect_count_total += 1
                                 break
@@ -4076,14 +4315,12 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 if conn_opened_at and time.time() - conn_opened_at < 4.0 and (not is_clean_restart):
                     instant_drops += 1
                     if instant_drops >= 3:
-                        print_warning(f'[LOGIN] {uid_str} dropped immediately {instant_drops}x -> invalidating cache & re-logging in')
-                        try:
-                            if current_account_data:
-                                for ck in (current_account_data.get('auth_uid'), current_account_data.get('account_id')):
-                                    if ck:
-                                        cache_invalidate(str(ck))
-                        except Exception:
-                            pass
+                        # KEEP-ALIVE: do NOT invalidate the token cache.
+                        # Breaking out re-enters via process_account_uid_pass,
+                        # which reuses the cached token; a bad token is
+                        # discarded there. Invalidating only forced a
+                        # fresh MajorLogin (ban exposure) for a flaky link.
+                        print_warning(f'[LOGIN] {uid_str} dropped immediately {instant_drops}x -> re-login via cached token (cache kept)')
                         break
                 elif conn_opened_at and time.time() - conn_opened_at >= 10.0:
                     instant_drops = 0
@@ -4331,7 +4568,7 @@ async def process_account_uid_pass(uid, password, region_hint=None):
         nick = rp.nickname or get_proto_field(dd, 4, f'Player_{acc_id}')
         region = mresp.region or get_proto_field(dd, 3, 'ID')
         eff_srv_url = _normalize_server_url(eff_srv_url, region)
-        bot_state.register_account(uid=acc_id, nickname=nick, region=region, level=level, exp=exp, likes=likes, token=mresp.token, auth_uid=str(uid))
+        bot_state.register_account(uid=acc_id, nickname=nick, region=region, level=level, exp=exp, likes=likes, token=mresp.token, device_brand=dev.get('brand'), device_model=dev.get('model'), auth_uid=str(uid))
         print_success(f'[OK] {acc_id} | {nick} | Lvl{level} | BATTLE ROYALE')
         ad = {'account_id': mresp.account_id, 'nickname': nick, 'region': region, 'level': level, 'exp': exp, 'likes': likes, 'open_id': oid, 'access_token': at, 'platform': str(pf), 'token': mresp.token, 'server_time': mresp.server_time, 'aes_ak': mresp.aes_ak, 'iv_i': mresp.iv_i, 'functional_addrs': rp.functional_addrs or get_proto_field(dd, 14), 'informational_addrs': rp.informational_addrs or get_proto_field(dd, 32), 'release_version': rel, 'client_version': cv, 'server_url': eff_srv_url, 'login_host': str(su), 'login_payload_data': lpd_gl or lpd, 'auth_type': 'guest', 'auth_uid': uid, 'auth_password': password}
         _register_credentials(ad)
@@ -4510,9 +4747,16 @@ async def run_account_worker(ad, label, group_id=None, clan_id=None):
                 except Exception:
                     pass
 
-async def account_loop_guest(uid, password, region_override=None, clan_override=None, group_id=None):
+async def account_loop_guest(uid, password, region_override=None, clan_override=None, group_id=None, start_delay=0.0):
     _fail_streak = 0
+    _play_seconds = 0.0
+    _stagger_done = False
     while True:
+        if not _stagger_done:
+            _stagger_done = True
+            if start_delay and start_delay > 0:
+                print_info(f'[KEEPALIVE] {uid} staggered start, waiting {start_delay:.0f}s before first login')
+                await asyncio.sleep(start_delay)
         _sess_start = time.time()
         try:
             print_info(f'[LOGIN] Guest {uid}...')
@@ -4539,9 +4783,33 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
             if region_override:
                 ad['region'] = region_override
             if ad.get('account_id'):
-                bot_state.register_account(uid=str(ad['account_id']), nickname=ad.get('nickname', f"Player_{ad['account_id']}"), region=ad.get('region', 'BD'), level=ad.get('level', 1), exp=ad.get('exp', 0), likes=ad.get('likes', 0), token=ad.get('token'), auth_uid=str(uid))
+                _dev = get_device_for_account(str(uid))
+                get_play_profile_for_account(str(uid))
+                bot_state.register_account(uid=str(ad['account_id']), nickname=ad.get('nickname', f"Player_{ad['account_id']}"), region=ad.get('region', 'BD'), level=ad.get('level', 1), exp=ad.get('exp', 0), likes=ad.get('likes', 0), token=ad.get('token'), device_brand=_dev.get('brand'), device_model=_dev.get('model'), auth_uid=str(uid))
             await run_account_worker(ad, uid, group_id=group_id, clan_id=clan_override)
             _sess_len = time.time() - _sess_start
+            _play_seconds += _sess_len
+            if _play_seconds >= KEEPALIVE_PLAY_MINUTES * 60.0:
+                _play_seconds = 0.0
+                _break_s = keepalive_break_seconds()
+                if _break_s > 0:
+                    # KEEP-ALIVE play/break cycle: pause (status only) and
+                    # wait WITHOUT stopping the worker or invalidating the
+                    # token cache, so the next login reuses the cached token.
+                    _was_paused = False
+                    try:
+                        _was_paused = bool(bot_state.is_paused(str(uid)))
+                        if not _was_paused:
+                            bot_state.toggle_pause(str(uid), True)
+                    except Exception:
+                        pass
+                    print_info(f'[KEEPALIVE] {uid} play break {_break_s / 60.0:.0f} min (session kept, token cache kept)')
+                    await asyncio.sleep(_break_s)
+                    try:
+                        if not _was_paused:
+                            bot_state.toggle_pause(str(uid), False)
+                    except Exception:
+                        pass
             if _sess_len < 10:
                 # Session died almost immediately (e.g. bad token) - back off
                 # exponentially instead of reconnecting 7x/sec forever.
@@ -4663,13 +4931,18 @@ async def main():
         pass
     if not _accs:
         print_warning(f'No accounts in {ACCOUNTS_FILE}.')
-    for acc in _accs:
+    if _accs:
+        try:
+            get_devices_for_squad([str(a.get('uid')) for a in _accs if a.get('uid')])
+        except Exception:
+            pass
+    for _i, acc in enumerate(_accs):
         if acc.get('token'):
             t = asyncio.create_task(account_loop_token(acc['token']))
             bot_state.account_workers[acc['token'][:10]] = t
         elif acc.get('uid') and acc.get('password'):
             u = str(acc['uid'])
-            t = asyncio.create_task(account_loop_guest(u, acc['password']))
+            t = asyncio.create_task(account_loop_guest(u, acc['password'], start_delay=keepalive_stagger_delay(_i)))
             bot_state.account_workers[u] = t
     try:
         while True:

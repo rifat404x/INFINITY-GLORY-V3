@@ -93,15 +93,57 @@ REGIONAL_AREAS = {
 }
 
 DEVICES = [
-    ("Asus ASUS_AI2501_B", "Android OS 12 / API-31 (SP1A.210812.016.C2)", "Adreno (TM) 640", "OpenGL ES 3.2"),
-    ("Redmi Note 12 Pro", "Android OS 13 / API-33 (TP1A.220624.014)", "Adreno (TM) 618", "OpenGL ES 3.2"),
-    ("Samsung SM-M135F", "Android OS 13 / API-33 (TP1A.220624.014)", "Mali-G68", "OpenGL ES 3.2"),
-    ("Realme RMX3630", "Android OS 12 / API-31 (SP1A.210812.016)", "Adreno (TM) 610", "OpenGL ES 3.2"),
-    ("Vivo V2149", "Android OS 13 / API-33 (TP1A.220624.014)", "Adreno (TM) 642L", "OpenGL ES 3.2"),
-    ("OnePlus CPH2411", "Android OS 13 / API-33 (TP1A.220624.014)", "Adreno (TM) 730", "OpenGL ES 3.2"),
-    ("Poco M4 Pro 5G", "Android OS 12 / API-31 (SP1A.210812.016)", "Mali-G57 MC2", "OpenGL ES 3.2"),
+    ("Samsung", "SM-E135F", "Android OS 14 / API-34", "Mali-G52", "OpenGL ES 3.2"),
+    ("Samsung", "SM-G998B", "Android OS 12 / API-31", "Adreno (TM) 660", "OpenGL ES 3.2"),
+    ("Samsung", "SM-M135F", "Android OS 13 / API-33", "Mali-G68", "OpenGL ES 3.2"),
+    ("Samsung", "SM-A546E", "Android OS 14 / API-34", "Mali-G68 MP5", "OpenGL ES 3.2"),
+    ("Samsung", "SM-S901E", "Android OS 13 / API-33", "Adreno (TM) 730", "OpenGL ES 3.2"),
+    ("Xiaomi", "2201122G", "Android OS 13 / API-33", "Adreno (TM) 730", "OpenGL ES 3.2"),
+    ("Xiaomi", "Redmi Note 12 Pro", "Android OS 13 / API-33", "Adreno (TM) 618", "OpenGL ES 3.1"),
+    ("Xiaomi", "2210132G", "Android OS 12 / API-31", "Adreno (TM) 619", "OpenGL ES 3.2"),
+    ("Poco", "M2102J20SG", "Android OS 13 / API-33", "Adreno (TM) 660", "OpenGL ES 3.2"),
+    ("Poco", "M4 Pro 5G", "Android OS 12 / API-31", "Mali-G57 MC2", "OpenGL ES 3.2"),
+    ("Realme", "RMX3700", "Android OS 14 / API-34", "Mali-G710", "OpenGL ES 3.2"),
+    ("Realme", "RMX3630", "Android OS 12 / API-31", "Adreno (TM) 610", "OpenGL ES 3.1"),
+    ("Realme", "RMX3363", "Android OS 12 / API-31", "Adreno (TM) 650", "OpenGL ES 3.2"),
+    ("Realme", "RMX3561", "Android OS 13 / API-33", "Mali-G57 MC2", "OpenGL ES 3.2"),
+    ("OnePlus", "CPH2451", "Android OS 13 / API-33", "Adreno (TM) 740", "OpenGL ES 3.2"),
+    ("OnePlus", "CPH2411", "Android OS 13 / API-33", "Adreno (TM) 730", "OpenGL ES 3.2"),
+    ("OnePlus", "CPH2449", "Android OS 12 / API-31", "Adreno (TM) 660", "OpenGL ES 3.2"),
+    ("Vivo", "V2203", "Android OS 12 / API-31", "Mali-G710", "OpenGL ES 3.2"),
+    ("Vivo", "V2149", "Android OS 13 / API-33", "Adreno (TM) 642L", "OpenGL ES 3.2"),
+    ("Vivo", "V2229", "Android OS 13 / API-33", "Adreno (TM) 619", "OpenGL ES 3.2"),
+    ("Vivo", "V2111", "Android OS 12 / API-31", "Mali-G57 MC2", "OpenGL ES 3.2"),
+    ("Oppo", "CPH2477", "Android OS 13 / API-33", "Adreno (TM) 642L", "OpenGL ES 3.2"),
+    ("Oppo", "CPH2387", "Android OS 12 / API-31", "Mali-G57 MC2", "OpenGL ES 3.2"),
+    ("Oppo", "CPH2209", "Android OS 12 / API-31", "Adreno (TM) 619", "OpenGL ES 3.2"),
+    ("Asus", "ASUS_AI2501_B", "Android OS 12 / API-31", "Adreno (TM) 640", "OpenGL ES 3.2"),
+    ("Tecno", "KI5", "Android OS 13 / API-33", "Mali-G57 MC2", "OpenGL ES 3.2"),
+    ("Infinix", "X6833B", "Android OS 13 / API-33", "Mali-G57 MC2", "OpenGL ES 3.2"),
+    ("Infinix", "X692", "Android OS 12 / API-31", "Adreno (TM) 610", "OpenGL ES 3.1"),
 ]
 
+# ORIGINAL-DEVICE: thread-safe claim of distinct (brand, model) profiles
+# within one generation batch. generate_batch runs create_one concurrently,
+# so a plain random.choice could hand two bots the same phone model.
+_DEVICE_CLAIM_LOCK = threading.Lock()
+_DEVICE_CLAIMED_MODELS = set()
+
+
+def _claim_device_tuple():
+    with _DEVICE_CLAIM_LOCK:
+        unused = [d for d in DEVICES if (d[0], d[1]) not in _DEVICE_CLAIMED_MODELS]
+        if not unused:
+            _DEVICE_CLAIMED_MODELS.clear()
+            unused = list(DEVICES)
+        chosen = random.choice(unused)
+        _DEVICE_CLAIMED_MODELS.add((chosen[0], chosen[1]))
+        return chosen
+
+
+def reset_device_claims():
+    with _DEVICE_CLAIM_LOCK:
+        _DEVICE_CLAIMED_MODELS.clear()
 USER_AGENTS = [
     "GarenaMSDK/4.0.44(Redmi Note 12 Pro;Android 13;bn;BD;app 1.134.21 2019121229;)",
     "GarenaMSDK/4.0.44(Samsung SM-M135F;Android 13;bn;BD;app 1.134.21 2019121229;)",
@@ -233,12 +275,16 @@ def create_proto(fields: Dict[Any, Any]) -> bytes:
     return bytes(buf)
 
 _FIELD_102_BYTES = create_proto({8: 3602980918476556118})
-DEVICES_FILE = os.path.join(CURRENT_DIR, "devices.json")
+DEVICES_FILE = os.path.join(os.environ.get("DATA_DIR", CURRENT_DIR), "devices.json")
 _FILE_LOCK = threading.Lock()
 
-def _save_device_entry(uid_key: str, device_id: str, client_ip: str, dev_tuple: Optional[Tuple[str, str, str, str]] = None) -> None:
-    model, sys_sw, gpu_r, gpu_v = dev_tuple or random.choice(DEVICES)
-    brand = model.split()[0] if model else "Xiaomi"
+def _save_device_entry(uid_key: str, device_id: str, client_ip: str, dev_tuple=None) -> None:
+    _t = dev_tuple or random.choice(DEVICES)
+    if len(_t) == 5:
+        brand, model, sys_sw, gpu_r, gpu_v = _t
+    else:
+        model, sys_sw, gpu_r, gpu_v = _t
+        brand = model.split()[0] if model else "Xiaomi"
     with _FILE_LOCK:
         try:
             devs = {}
@@ -378,6 +424,19 @@ def build_login_and_data_payloads(
         if device_profile.get("gpu_renderer"): major_login[17] = str(device_profile["gpu_renderer"])
         if device_profile.get("gpu_version"): major_login[18] = str(device_profile["gpu_version"])
         if device_profile.get("model"): major_login[25] = str(device_profile["model"])
+        # ORIGINAL-DEVICE: send the profile's screen/memory/processor too,
+        # so the login payload matches the claimed phone instead of the
+        # single Samsung default in _REAL_CLIENT_PROFILE. Profiles without
+        # these keys (creation-time dev_prof) simply keep the defaults.
+        for _k, _f in (("screen_width", 12), ("screen_height", 13), ("memory", 16)):
+            try:
+                if device_profile.get(_k): major_login[_f] = int(device_profile[_k])
+            except Exception:
+                pass
+        if major_login.get(12, 0) < major_login.get(13, 0):
+            major_login[12], major_login[13] = major_login[13], major_login[12]
+        if device_profile.get("screen_dpi"): major_login[14] = str(device_profile["screen_dpi"])
+        if device_profile.get("processor_details"): major_login[15] = str(device_profile["processor_details"])
     major_login.update({
         3:   now_str_val,
         4:   "free fire",
@@ -794,12 +853,13 @@ class AccountGenerator:
                 platform = tok.get("platform", 4)
                 client_ip = random.choice(REGIONAL_IPS.get(region.upper(), REGIONAL_IPS["BD"]))
                 device_id = f"Google|{uuid.uuid4()}"
-                dev_tuple = random.choice(DEVICES)
+                dev_tuple = _claim_device_tuple()
                 dev_prof = {
-                    "model": dev_tuple[0],
-                    "system_software": dev_tuple[1],
-                    "gpu_renderer": dev_tuple[2],
-                    "gpu_version": dev_tuple[3],
+                    "brand": dev_tuple[0],
+                    "model": dev_tuple[1],
+                    "system_software": dev_tuple[2],
+                    "gpu_renderer": dev_tuple[3],
+                    "gpu_version": dev_tuple[4],
                 }
                 _save_device_entry(uid, device_id, client_ip, dev_tuple=dev_tuple)
                 _save_device_entry(open_id, device_id, client_ip, dev_tuple=dev_tuple)
@@ -1008,6 +1068,7 @@ class AccountGenerator:
                     callback(msg)
 
         mode_label = "Active" if active_mode else "Non-Active"
+        reset_device_claims()
         _emit(f"Initializing Rifat {mode_label} Guest Generation ({count} accounts, Region: {region})...")
 
         def _worker(idx: int) -> Optional[Dict[str, Any]]:
