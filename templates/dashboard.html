@@ -688,8 +688,7 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
   *{transition-duration:.1s!important}
 }
 </style>
-</head>
-<body>
+<style>html,body{overflow-x:hidden;max-width:100%}*,*::before,*::after{box-sizing:border-box}img,select,input,button{max-width:100%}.launch-sub{color:var(--muted);font-size:13px;line-height:1.5;margin:-4px 0 14px;overflow-wrap:anywhere}.clan-label{display:flex!important;justify-content:space-between;align-items:center;gap:8px;width:100%}.required-badge{color:#e2c06d;font-size:11px;font-weight:700;letter-spacing:.4px}.field-hint{color:var(--muted);font-size:12px;line-height:1.45;margin-top:6px;overflow-wrap:anywhere}.launch-footer{flex-direction:column!important;align-items:stretch!important;gap:12px}.cost-box{border:1px solid #3d2e0a;background:#1a1408;border-radius:14px;padding:14px 16px;width:100%}.cost-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;font-size:14px;min-height:28px}.cost-divider{border-top:1px dashed #3d2e0a;margin:8px 0}.cost-total{font-weight:800}.cost-total #g-cost{color:#e2c06d}.cost-balance{color:#4ade80;font-size:13px;font-weight:600;margin-top:8px;line-height:1.45;overflow-wrap:anywhere}.lf-note{display:flex;gap:10px;align-items:flex-start;line-height:1.55;font-size:13px}.lf-note i{margin-top:3px;flex:0 0 auto}#launch-btn{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;min-height:60px;padding:12px 16px}.launch-credits{font-size:12px;font-weight:600;opacity:.85;letter-spacing:.3px}.tg-banner{display:flex;min-height:64px;align-items:center;width:100%}.bb-left{min-width:0}.bb-title{font-weight:800;overflow-wrap:anywhere}.bb-sub{overflow-wrap:anywhere;line-height:1.45}.bb-arrow{flex:0 0 auto}@media(max-width:640px){.topbar{flex-wrap:wrap!important;height:auto!important;min-height:56px;padding:8px 12px!important;gap:8px}.tb-left,.tb-right{flex-wrap:wrap;min-width:0;gap:6px}.tb-right{justify-content:flex-end}.tb-pill{min-height:36px;display:inline-flex;align-items:center}.tb-brand{white-space:nowrap}.shell{padding-left:12px!important;padding-right:12px!important;padding-bottom:120px!important;max-width:100%}.form-grid-3{grid-template-columns:1fr!important;gap:12px!important}.field select,.field input{min-height:52px;font-size:16px;width:100%}.card{max-width:100%}.nav{padding-bottom:env(safe-area-inset-bottom)}.nav-btn{min-height:56px}}</style></head><body>
 
 <!-- Topbar -->
 <div class="topbar">
@@ -715,26 +714,25 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
 
     <!-- HOME -->
     <div class="tab-page active" id="page-home">
-        <div class="buy-banner" onclick="openBuyCredits()">
+        <a class="buy-banner tg-banner" href="https://t.me/tminfinityxpanel" target="_blank" rel="noopener" style="text-decoration:none">
             <div class="bb-left">
-                <div class="bb-ic"><i class="fa-solid fa-cart-shopping"></i></div>
+                <div class="bb-ic"><i class="fa-solid fa-paper-plane"></i></div>
                 <div>
-                    <div class="bb-title">Buy Credits</div>
-                    <div class="bb-sub"><span><b>Basic</b> $1.00</span><span><b>Premium</b> $20.00</span></div>
+                    <div class="bb-title">Credit নিতে Telegram join করুন</div>
+                    <div class="bb-sub">Channel এ join করে free credit সংগ্রহ করুন</div>
                 </div>
             </div>
-            <i class="fa-solid fa-chevron-down bb-arrow"></i>
-        </div>
+            <i class="fa-solid fa-chevron-right bb-arrow"></i></a>
 
         <div class="card">
             <div class="card-head"><div class="card-ic"><i class="fa-solid fa-bolt"></i></div><div class="card-title">Launch New Guild</div></div>
-            <div class="launch-steps" aria-label="Guild launch steps"><div class="launch-step current"><span>01</span><b>Guild details</b></div><i class="step-line"></i><div class="launch-step"><span>02</span><b>Bot setup</b></div><i class="step-line"></i><div class="launch-step"><span>03</span><b>Launch</b></div></div>
-            <div class="launch-caption"><i class="fa-solid fa-sparkles"></i><span>Choose your region, enter the clan ID, then set your bot count.</span></div>
+            <div class="launch-sub">Region বেছে নিন, Clan ID দিন, তারপর bot সংখ্যা ঠিক করুন।</div>
+            
 
             <div class="form-grid-3">
-                <div class="field"><label><i class="fa-solid fa-earth-asia"></i>Region</label>
+                <div class="field"><label><i class="fa-solid fa-earth-asia"></i>REGION</label>
                     <select id="g-region">
-                        <option value="BD">BD - Bangladesh</option>
+                        <option value="BD">🇧🇩 Bangladesh (BD)</option>
                         <option value="IND">IND - India</option>
                         <option value="ID">ID - Indonesia</option>
                         <option value="ME">ME - Middle East</option>
@@ -744,9 +742,9 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
                         <option value="BR">BR - Brazil</option>
                         <option value="NA">NA - North America</option>
                     </select></div>
-                <div class="field"><label><i class="fa-solid fa-users"></i>Clan ID</label>
-                    <input id="g-clan" type="text" placeholder="Enter guild ID (e.g. 3101807266)" inputmode="numeric"></div>
-                <div class="field"><label><i class="fa-solid fa-robot"></i>Squad Size</label>
+                <div class="field"><label class="clan-label"><span><i class="fa-solid fa-shield-halved"></i>CLAN ID</span><span class="required-badge">Required</span></label>
+                    <input id="g-clan" type="text" placeholder="Enter guild ID (e.g. 3101807266)" inputmode="numeric"><div class="field-hint">ⓘ Guild ID শুধু সংখ্যার দিন (৬-১২ অঙ্ক)।</div></div>
+                <div class="field"><label><i class="fa-solid fa-robot"></i>SQUAD SIZE</label>
                     <select id="g-count">
                         <option value="1">1 Bot</option>
                         <option value="2">2 Bots</option>
@@ -756,12 +754,12 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
             </div>
 
             <div class="launch-footer">
-                <div class="lf-note"><i class="fa-solid fa-shield-halved"></i><span>Isolated 4-bot squads run independently in parallel.</span></div>
-                <div class="lf-cost">Cost: <span id="g-cost">4 credits</span></div>
+                <div class="cost-box"><div class="cost-row"><span>Bots</span><span id="cost-bots">4</span></div><div class="cost-row"><span>Price per bot</span><span>1,000 credits</span></div><div class="cost-divider"></div><div class="cost-row cost-total"><span>Total cost</span><span id="g-cost">4,000 credits</span></div><div class="cost-balance" id="cost-balance">✓ Balance-এর পর থাকবে — credits</div></div>
+                <div class="lf-note"><i class="fa-solid fa-shield-halved"></i><span>প্রতিটি 4-bot squad আলাদা session-এ স্বাধীনভাবে চলে, তাই একটির সমস্যা অন্যটিকে প্রভাবিত করে না।</span></div>
             </div>
 
             <button class="launch-btn" id="launch-btn" onclick="launchGroup()">
-                <i class="fa-solid fa-bolt"></i><span id="launch-text">Insufficient Credits</span>
+                <span id="launch-text">LAUNCH GUILD</span><span class="launch-credits" id="launch-credits">4,000 credits</span>
             </button>
         </div>
 
