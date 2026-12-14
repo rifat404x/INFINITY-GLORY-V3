@@ -2526,3 +2526,14 @@ document.getElementById("bot-status-modal").addEventListener("click", function(e
  body .empty-groups .box{width:26px!important;height:26px!important}
 }
 </style>
+
+<style id="mobile-phone-v3-strip-20261214">
+/* Keep My Guilds + Bot Status + Refresh on one compact strip row at
+   320-430px: hide only the tiny "Xs ago" timestamp there. */
+@media (max-width:430px){
+ body #last-updated{display:none!important}
+ body .groups-head{flex-wrap:nowrap!important;gap:5px!important}
+ body .groups-head .gh-l{gap:5px!important}
+ body .groups-head .gh-r .ref{padding:0 7px!important;font-size:10px!important}
+}
+</style>
