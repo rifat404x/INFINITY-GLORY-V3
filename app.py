@@ -548,14 +548,28 @@ def _invalidate_teams_memo():
     _teams_memo_time = 0.0
 
 
-def save_team_file(clan_id: str, region: str, accounts: list, group_id: Optional[str] = None) -> str:
+def save_team_file(clan_id: str, region: str, accounts: list, group_id: Optional[str] = None, owner_username: Optional[str] = None) -> str:
     gid = str(group_id).strip() if group_id else _next_unique_group_id(str(clan_id))
     path = os.path.join(TEAMS_DIR, f"group_{gid}.json")
+    # Ownership: the user who launched this squad. Preserved on re-saves so a
+    # later internal save can never transfer a squad to another user.
+    _owner = str(owner_username).strip().lower() if owner_username else ""
+    _created_at = time.time()
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as _fp:
+                _old = json.load(_fp)
+            if not _owner:
+                _owner = str(_old.get("owner") or "").strip().lower()
+            _created_at = float(_old.get("created_at") or _created_at)
+        except Exception:
+            pass
     data = {
         "clan_id": str(clan_id),
         "region": str(region).upper(),
         "group_id": gid,
-        "created_at": time.time(),
+        "owner": _owner,
+        "created_at": _created_at,
         "accounts": accounts,
     }
     with open(path, "w", encoding="utf-8") as f:
@@ -2192,6 +2206,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         "total": count,
         "region": region,
         "clan_id": str(clan_id),
+        "owner": str(owner_username or "").strip().lower(),
         "started_at": time.time(),
         "stage_text": f"Connecting to {region} guest service...",
     }
@@ -2256,7 +2271,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
             }
             for a in accounts
         ]
-        gid = save_team_file(clan_id, region, team_accounts)
+        gid = save_team_file(clan_id, region, team_accounts, owner_username=owner_username)
         _prog(f"[TEAM SAVED] Created Group {gid} ({len(accounts)} bots)")
 
         # Pre-seed session cache with active tokens and real session keys (only when JWT exists)
@@ -2551,7 +2566,8 @@ async def api_create_team(request):
         if bot_state.creating:
             return aiohttp.web.json_response({"ok": False, "error": "Creation already in progress"})
         count = max(1, min(4, count))
-        asyncio.create_task(create_four_accounts(region, clan_id, count, "Infinity"))
+        _sess = _current_user(request)
+        asyncio.create_task(create_four_accounts(region, clan_id, count, "Infinity", owner_username=(_sess or {}).get("username")))
         return aiohttp.web.json_response({"ok": True, "msg": f"Creating {count} Infinity bots for {region}..."})
     except Exception as e:
         return aiohttp.web.json_response({"ok": False, "error": str(e)})
@@ -3135,6 +3151,174 @@ async def api_history(request):
         gid = str(g.get("clan_id") or g.get("guild_id", ""))
         g["current_bots"] = sum(len(t["accounts"]) for t in all_teams if str(t["clan_id"]) == gid)
     return aiohttp.web.json_response({"ok": True, "history": guilds})
+
+
+async def api_user_bot_status(request):
+    """Bot/squad status for the logged-in user ONLY.
+
+    A user sees squads they launched: team files whose recorded owner is
+    them, plus legacy team files (saved before owners were recorded) whose
+    clan_id is in their own launched-guild list. A team file with a
+    different recorded owner is never shown to another user. Admins see
+    all squads. Bot passwords/tokens are never included.
+    """
+    s = _current_user(request)
+    if not s:
+        return aiohttp.web.json_response({"ok": False, "error": "Not logged in"}, status=401)
+    username = str(s.get("username") or "").strip().lower()
+    is_admin = bool(s.get("is_admin"))
+    users = load_users()
+    u = users.get(username, {}) if isinstance(users, dict) else {}
+    my_guilds = [g for g in (u.get("guilds") or []) if isinstance(g, dict)]
+    my_clan_ids = {str(g.get("clan_id") or g.get("guild_id") or "") for g in my_guilds}
+    my_clan_ids.discard("")
+
+    hist = _load_clan_history()
+    banned_uids = set()
+    for _entry in (bot_state.logs or []):
+        _msg = str((_entry or {}).get("message") or "")
+        if "[BANNED]" in _msg:
+            for _tok in _msg.replace(":", " ").split():
+                if _tok.isdigit() and len(_tok) >= 6:
+                    banned_uids.add(_tok)
+
+    squads = []
+    totals = {"squads": 0, "bots": 0, "online": 0, "in_guild": 0,
+              "banned": 0, "failed": 0, "matches": 0, "glory": 0}
+    for t in load_all_team_files():
+        cid = str(t.get("clan_id") or "")
+        owner = str(t.get("owner") or "").strip().lower()
+        if not is_admin:
+            if owner:
+                if owner != username:
+                    continue
+            elif cid not in my_clan_ids:
+                continue
+        ch_rec = hist.get(cid, {}) if isinstance(hist, dict) else {}
+        member_glory_map = ch_rec.get("member_glory", {}) or {}
+        init_member_glory_map = ch_rec.get("initial_member_glory", {}) or {}
+        clan_name = str((ch_rec.get("last_info") or {}).get("clan_name") or f"Guild {cid}")
+        bots = []
+        played_list, active_list = [], []
+        for a in t.get("accounts", []):
+            auid = str(a.get("uid", ""))
+            gid = str(a.get("account_id", "") or auid)
+            live = bot_state.get_account(auid) or bot_state.get_account(gid)
+            raw_status = str(live.get("status") or "").upper() if live else ""
+            paused = bool(live.get("is_paused") or raw_status == "PAUSED")
+            in_guild = (gid in member_glory_map) or (auid in member_glory_map)
+            mg = int(member_glory_map.get(gid) or member_glory_map.get(auid) or 0)
+            img = int(init_member_glory_map.get(gid) or init_member_glory_map.get(auid) or 0)
+            mg_gain = max(0, mg - img) if img > 0 else mg
+            if raw_status == "BANNED" or auid in banned_uids or gid in banned_uids:
+                state, label = "banned", "Banned"
+            elif paused:
+                state, label = "paused", "Paused"
+            elif in_guild:
+                state, label = "success", "In Guild - Success"
+            elif any(k in raw_status for k in ("IN_MATCH",)):
+                state, label = "in_match", "In Match"
+            elif any(k in raw_status for k in ("SEARCHING", "IN_TEAM", "ONLINE")):
+                state, label = "online", "Online"
+            elif any(k in raw_status for k in ("CONNECTING", "JOINING", "STARTING")):
+                state, label = "connecting", "Connecting"
+            elif any(k in raw_status for k in ("ERROR", "FAILED", "FAIL")):
+                state, label = "failed", "Failed"
+            elif not live:
+                state, label = "offline", "Offline"
+            else:
+                state, label = "online", raw_status.title() or "Online"
+            online = state in ("success", "in_match", "online", "connecting")
+            mp = int(live.get("matches_played", live.get("matches", 0)) or 0) if live else 0
+            am = int(live.get("active_matches", 0) or 0) if live else 0
+            played_list.append(mp)
+            active_list.append(am)
+            bots.append({
+                "nickname": (live.get("nickname") if live else None) or a.get("nickname") or f"Infinity_{auid[-4:]}",
+                "uid": str((live.get("uid") if live else None) or gid),
+                "state": state,
+                "label": label,
+                "status": raw_status or "OFFLINE",
+                "online": online,
+                "in_guild": bool(in_guild),
+                "level": int((live.get("level") if live else None) or a.get("level") or 2),
+                "matches_played": mp,
+                "active_matches": am,
+                "glory": mg,
+                "glory_gained": mg_gain,
+                "last_match_time": (live.get("last_match_time") if live else None) or "Ready",
+            })
+        squad = {
+            "group_id": str(t.get("group_id") or cid),
+            "clan_id": cid,
+            "clan_name": clan_name,
+            "region": str(t.get("region") or "BD").upper(),
+            "created_at": float(t.get("created_at") or 0),
+            "bots": bots,
+            "total_bots": len(bots),
+            "online_bots": sum(1 for b in bots if b["online"]),
+            "in_guild_bots": sum(1 for b in bots if b["in_guild"]),
+            "banned_bots": sum(1 for b in bots if b["state"] == "banned"),
+            "failed_bots": sum(1 for b in bots if b["state"] in ("failed", "offline")),
+            "matches_played": max(played_list) if played_list else 0,
+            "active_matches": max(active_list) if active_list else 0,
+            "glory": sum(b["glory"] for b in bots),
+            "glory_gained": sum(b["glory_gained"] for b in bots),
+        }
+        if is_admin:
+            squad["owner"] = owner
+        squads.append(squad)
+        totals["squads"] += 1
+        totals["bots"] += squad["total_bots"]
+        totals["online"] += squad["online_bots"]
+        totals["in_guild"] += squad["in_guild_bots"]
+        totals["banned"] += squad["banned_bots"]
+        totals["failed"] += squad["failed_bots"]
+        totals["matches"] += squad["matches_played"]
+        totals["glory"] += squad["glory"]
+    squads.sort(key=lambda x: x["created_at"], reverse=True)
+
+    launching = None
+    meta = bot_state.create_meta or {}
+    if bot_state.creating and meta.get("active"):
+        meta_owner = str(meta.get("owner") or "").strip().lower()
+        meta_clan = str(meta.get("clan_id") or "")
+        if is_admin or meta_owner == username or (not meta_owner and meta_clan in my_clan_ids):
+            launching = {
+                "clan_id": meta_clan,
+                "region": str(meta.get("region") or "BD").upper(),
+                "done": int(meta.get("done") or 0),
+                "total": int(meta.get("total") or 4),
+                "stage_text": str(meta.get("stage_text") or "Launching..."),
+            }
+
+    # Guilds this user launched that have no squad file (yet): still
+    # launching, failed, or removed. Latest entry per clan only.
+    squad_clans = {sq["clan_id"] for sq in squads}
+    pending, seen_pending = [], set()
+    for g in sorted(my_guilds, key=lambda x: float(x.get("at") or 0), reverse=True):
+        gcid = str(g.get("clan_id") or g.get("guild_id") or "")
+        if not gcid or gcid in squad_clans or gcid in seen_pending:
+            continue
+        seen_pending.add(gcid)
+        pending.append({
+            "clan_id": gcid,
+            "region": str(g.get("region") or "BD").upper(),
+            "count": int(g.get("count") or 4),
+            "at": float(g.get("at") or 0),
+            "state": "launching" if (launching and launching["clan_id"] == gcid) else "no_squad",
+        })
+
+    return aiohttp.web.json_response({
+        "ok": True,
+        "username": username,
+        "is_admin": is_admin,
+        "squads": squads,
+        "launching": launching,
+        "pending_guilds": pending[:10],
+        "totals": totals,
+        "updated_at": time.time(),
+    })
 
 
 async def api_notices(request):
@@ -3859,6 +4043,7 @@ def create_web_app() -> aiohttp.web.Application:
     app.router.add_post("/api/user/change_password", api_change_password)
     app.router.add_get("/api/user/squad_info", api_squad_info)
     app.router.add_get("/api/user/history", api_history)
+    app.router.add_get("/api/user/bot_status", api_user_bot_status)
     app.router.add_get("/api/notices", api_notices)
 
     # Admin APIs
