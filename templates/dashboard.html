@@ -769,6 +769,7 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
                     <div class="card-title">My Guilds</div>
                     <span class="gh-badge" id="groups-count">0</span></div>
                 <div class="gh-r"><span id="last-updated">0s ago</span>
+                    <button type="button" class="ref" onclick="openBotStatus()"><i class="fa-solid fa-robot"></i>Bot Status</button>
                     <button type="button" class="ref" onclick="manualRefresh()"><i class="fa-solid fa-rotate"></i>Refresh</button></div>
             </div>
 
@@ -1063,10 +1064,11 @@ async function loadBots(){
         const myGuildIds = new Set((me.guilds||[]).map(g => String(g.guild_id || g.clan_id || "")));
         let myTeams = me.is_admin
             ? teams
-            : teams.filter(t => myGuildIds.has(String(t.clan_id || t.group_id || t.guild_id || "")));
-        if (!me.is_admin && myTeams.length === 0 && myGuildIds.size === 0 && teams.length > 0) {
-            myTeams = teams;
-        }
+            : teams.filter(t => {
+                const owner = String(t.owner || "").toLowerCase();
+                if(owner) return owner === String(me.username || "").toLowerCase();
+                return myGuildIds.has(String(t.clan_id || ""));
+            });
         const seenClans = new Set();
         await Promise.all(myTeams.map(async team => {
             const clanId = String(team.clan_id || team.guild_id || "");
@@ -2304,29 +2306,113 @@ body{padding-bottom:0!important}
 .tb-avatar{width:25px!important;height:25px!important;flex-basis:25px!important}
 }
 </style>
-<style id="mobile-header-fix">
-/* Mobile header fix: two clean rows so logo, brand and PRO never overlap Join Channel, credits or avatar. */
-@media(max-width:600px){
-.topbar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;row-gap:8px!important;column-gap:10px!important;padding:10px 12px!important;box-sizing:border-box!important}
-.tb-left{display:flex!important;flex:1 1 100%!important;flex-wrap:nowrap!important;align-items:center!important;gap:8px!important;min-width:0!important}
-.tb-logo{width:34px!important;height:34px!important;flex:0 0 34px!important}
-.tb-brand{font-size:14px!important;letter-spacing:.2px!important;white-space:nowrap!important;flex:0 0 auto!important}
-.tb-left .pro-badge{padding:5px 8px!important;font-size:9.5px!important;gap:4px!important;white-space:nowrap!important;flex:0 0 auto!important;margin-left:2px!important}
-.tb-right{display:flex!important;flex:1 1 100%!important;width:100%!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;margin-left:0!important;min-width:0!important}
-.tb-right .tb-pill{padding:7px 10px!important;font-size:11px!important;gap:6px!important;white-space:nowrap!important;flex:0 0 auto!important}
-.tb-right .tb-pill svg{width:15px!important;height:15px!important;flex:0 0 auto!important}
-.tb-right .tb-pill i{font-size:13px!important;flex:0 0 auto!important}
-.tb-avatar{width:32px!important;height:32px!important;flex:0 0 32px!important;font-size:13px!important;margin-left:auto!important}
-.avatar-menu{top:100px!important}
-}
-@media(max-width:360px){
-.tb-left{gap:7px!important}
-.tb-logo{width:32px!important;height:32px!important;flex-basis:32px!important}
-.tb-brand{font-size:13px!important}
-.tb-right{gap:6px!important}
-.tb-right .tb-pill{padding:6px 8px!important;font-size:10.5px!important;gap:5px!important}
-.tb-avatar{width:30px!important;height:30px!important;flex-basis:30px!important}
-.avatar-menu{top:96px!important}
-}
+
+<!-- Bot Status Modal (own bots only) -->
+<div class="modal-bg" id="bot-status-modal">
+    <div class="modal">
+        <div class="modal-head"><h3><i class="fa-solid fa-robot"></i>My Bot Status</h3>
+            <span style="display:flex;gap:8px;align-items:center">
+            <button class="modal-close" onclick="loadBotStatus()" title="Refresh"><i class="fa-solid fa-rotate"></i></button>
+            <button class="modal-close" onclick="closeBotStatus()"><i class="fa-solid fa-xmark"></i></button></span></div>
+        <div id="bot-status-body"><div class="empty-groups"><div class="t1">Loading...</div></div></div>
+    </div>
+</div>
+<style id="bot-status-style">
+#bot-status-modal{z-index:600}
+#bot-status-modal .modal{max-width:520px}
+.bs-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.bs-sum{border:1px solid var(--line2);border-radius:12px;padding:9px 6px;text-align:center;background:rgba(255,255,255,.03)}
+.bs-sum .v{font-size:16px;font-weight:900;color:#fffbf4}
+.bs-sum .l{font-size:9.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-top:2px}
+.bs-launching{border:1px solid var(--line2);border-radius:12px;padding:11px 12px;margin-bottom:12px;font-size:12px;line-height:1.55;color:var(--text)}
+.bs-squad{border:1px solid var(--line2);border-radius:14px;padding:12px;margin-bottom:12px;background:rgba(255,255,255,.02)}
+.bs-squad-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:4px}
+.bs-clan{font-size:13.5px;font-weight:900;color:#fffbf4;overflow-wrap:anywhere}
+.bs-meta{font-size:10.5px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.bs-squad-stats{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.bs-stat{font-size:10px;font-weight:800;padding:4px 8px;border-radius:100px;border:1px solid var(--line2);color:var(--dim)}
+.bs-stat b{color:#fffbf4}
+.bs-bot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.bs-bot-l{min-width:0}
+.bs-nick{font-size:12.5px;font-weight:800;color:var(--text);overflow-wrap:anywhere}
+.bs-bot-meta{font-size:10px;color:var(--muted);margin-top:2px;line-height:1.5}
+.bs-chip{flex:0 0 auto;font-size:10px;font-weight:900;padding:5px 9px;border-radius:100px;border:1px solid var(--line2);color:var(--dim);white-space:nowrap}
+.bs-chip.success,.bs-chip.online,.bs-chip.in_match{color:#4ade80;border-color:rgba(74,222,128,.45);background:rgba(74,222,128,.1)}
+.bs-chip.connecting{color:#e2c06d;border-color:rgba(226,192,109,.45);background:rgba(226,192,109,.1)}
+.bs-chip.banned,.bs-chip.failed{color:#f87171;border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.1)}
+.bs-pending{border:1px dashed var(--line2);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:11.5px;line-height:1.55;color:var(--dim)}
+.bs-updated{font-size:10px;color:var(--muted);text-align:center;margin-top:4px}
+@media(max-width:680px){.bs-summary{grid-template-columns:repeat(3,1fr)}.bs-bot{align-items:flex-start}}
 </style>
+<script>
+let _botStatusTimer = null;
+const BS_ICONS = {success:"✅", in_match:"🎮", online:"🟢", connecting:"⏳", paused:"⏸️", banned:"❌", failed:"⚠️", offline:"⚪"};
+function openBotStatus(){
+    document.getElementById("bot-status-modal").classList.add("active");
+    loadBotStatus();
+    if(_botStatusTimer) clearInterval(_botStatusTimer);
+    _botStatusTimer = setInterval(loadBotStatus, 8000);
+}
+function closeBotStatus(){
+    document.getElementById("bot-status-modal").classList.remove("active");
+    if(_botStatusTimer){ clearInterval(_botStatusTimer); _botStatusTimer = null; }
+}
+async function loadBotStatus(){
+    const box = document.getElementById("bot-status-body");
+    try{
+        const r = await fetch("/api/user/bot_status");
+        const d = await r.json();
+        if(!d.ok){ box.innerHTML = '<div class="empty-groups"><div class="t1">Login required</div><div class="t2">Please login again to see your bot status</div></div>'; return; }
+        const t = d.totals || {};
+        let html = '<div class="bs-summary">'
+            + '<div class="bs-sum"><div class="v">' + (t.online||0) + '/' + (t.bots||0) + '</div><div class="l">Bots Online</div></div>'
+            + '<div class="bs-sum"><div class="v">' + (t.in_guild||0) + '</div><div class="l">In Guild ✅</div></div>'
+            + '<div class="bs-sum"><div class="v">' + (t.squads||0) + '</div><div class="l">My Squads</div></div>'
+            + '<div class="bs-sum"><div class="v">' + (t.matches||0) + '</div><div class="l">Matches</div></div>'
+            + '<div class="bs-sum"><div class="v">' + Number(t.glory||0).toLocaleString() + '</div><div class="l">Bot Glory</div></div>'
+            + '<div class="bs-sum"><div class="v">' + (t.banned||0) + '</div><div class="l">Banned ❌</div></div>'
+            + '</div>';
+        if(d.launching){
+            html += '<div class="bs-launching">⏳ <b>Launching guild ' + esc(d.launching.clan_id) + '</b> (' + esc(d.launching.region) + ') — '
+                + (d.launching.done||0) + '/' + (d.launching.total||4) + ' bots<br>' + esc(d.launching.stage_text||"") + '</div>';
+        }
+        const squads = d.squads || [];
+        if(squads.length === 0 && !d.launching && !(d.pending_guilds||[]).length){
+            html += '<div class="empty-groups"><div class="box"><i class="fa-solid fa-robot"></i></div>'
+                + '<div class="t1">No squad launched yet</div>'
+                + '<div class="t2">Launch a guild first — then your bots will show here with online / in-guild / banned status</div></div>';
+        }
+        html += squads.map(sq => {
+            const bots = (sq.bots||[]).map(b =>
+                '<div class="bs-bot"><div class="bs-bot-l"><div class="bs-nick">' + esc(b.nickname) + '</div>'
+                + '<div class="bs-bot-meta">UID ' + esc(b.uid) + ' · Lv ' + (b.level||2)
+                + ' · Matches ' + (b.matches_played||0) + (b.active_matches ? ' (+' + b.active_matches + ' active)' : '')
+                + ' · Glory ' + Number(b.glory||0).toLocaleString() + (b.glory_gained ? ' (+' + Number(b.glory_gained).toLocaleString() + ')' : '')
+                + '</div></div>'
+                + '<span class="bs-chip ' + esc(b.state) + '">' + (BS_ICONS[b.state]||"") + ' ' + esc(b.label) + '</span></div>'
+            ).join("");
+            return '<div class="bs-squad"><div class="bs-squad-head"><div><div class="bs-clan">' + esc(sq.clan_name) + '</div>'
+                + '<div class="bs-meta">Guild ID ' + esc(sq.clan_id) + ' · ' + esc(sq.region)
+                + (sq.owner ? ' · Owner ' + esc(sq.owner) : '') + '</div></div></div>'
+                + '<div class="bs-squad-stats">'
+                + '<span class="bs-stat">Online <b>' + (sq.online_bots||0) + '/' + (sq.total_bots||0) + '</b></span>'
+                + '<span class="bs-stat">In Guild <b>' + (sq.in_guild_bots||0) + '/' + (sq.total_bots||0) + '</b></span>'
+                + '<span class="bs-stat">Matches <b>' + (sq.matches_played||0) + '</b></span>'
+                + '<span class="bs-stat">Glory <b>' + Number(sq.glory||0).toLocaleString() + '</b></span>'
+                + (sq.banned_bots ? '<span class="bs-stat">Banned <b>' + sq.banned_bots + '</b></span>' : '')
+                + '</div>' + bots + '</div>';
+        }).join("");
+        html += (d.pending_guilds||[]).map(g =>
+            '<div class="bs-pending">' + (g.state === "launching" ? "⏳ Launching" : "⚠️ No active squad")
+            + ' — Guild ID ' + esc(g.clan_id) + ' (' + esc(g.region) + ', ' + (g.count||4) + ' bots)'
+            + (g.state === "launching" ? "" : '<br>Bots guild e pouchay nai / squad removed — abar launch kore dekho') + '</div>'
+        ).join("");
+        html += '<div class="bs-updated">Only your own bots are shown · auto-refresh 8s</div>';
+        box.innerHTML = html;
+    }catch(e){
+        box.innerHTML = '<div class="empty-groups"><div class="t1">Could not load bot status</div><div class="t2">Check connection and tap refresh</div></div>';
+    }
+}
+document.getElementById("bot-status-modal").addEventListener("click", function(e){ if(e.target === this) closeBotStatus(); });
+</script>
 </body></html>
