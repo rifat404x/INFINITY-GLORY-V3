@@ -2601,3 +2601,9 @@ body a{color:#6ee7b7!important}
 @media(max-width:430px){body>.nav{left:8px!important;right:8px!important;border-radius:20px!important}body>.shell{padding-left:10px!important;padding-right:10px!important}}
 @media(prefers-reduced-motion:reduce){body *{transition:none!important;animation:none!important}}
 </style>
+
+<style id="glass-redesign-fix-20261214">/* Cascade fix: stronger selectors so glass wins over legacy theme blocks; desktop shell width accounts for 240px sidebar (no overflow at 1024px). Presentation only. */
+body .shell .card:not(.guild-card),body .shell .guild-card,body .shell .buy-banner,body .shell .clan-hero,body .shell .clan-map-wrap,body .shell .glory-chart-card,body .shell .squad-toolbar,body .modal-bg .modal,body .tx-row,body .squad-bot{background:rgba(255,255,255,.035)!important;border:1px solid rgba(255,255,255,.08)!important;border-radius:16px!important;box-shadow:0 12px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)!important}
+@media(min-width:1024px){body>.shell{width:min(calc(100% - 240px),1180px)!important;margin-left:240px!important;margin-right:0!important}body>.topbar{width:calc(100% - 240px)!important;box-sizing:border-box!important}}
+@media(max-width:1023px){body>.shell{width:100%!important;margin-left:0!important}body>.topbar{width:100%!important;margin-left:0!important}}
+</style>
