@@ -754,12 +754,12 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
             </div>
 
             <div class="launch-footer">
-                <div class="cost-box"><div class="cost-row"><span>Bots</span><span id="cost-bots">4</span></div><div class="cost-row"><span>Price per bot</span><span>1,000 credits</span></div><div class="cost-divider"></div><div class="cost-row cost-total"><span>Total cost</span><span id="g-cost">4,000 credits</span></div><div class="cost-balance" id="cost-balance">✓ Balance-এর পর থাকবে — credits</div></div>
+                <div class="cost-box"><div class="cost-row"><span>Bots</span><span id="cost-bots">4</span></div><div class="cost-row"><span>Price per bot</span><span>1 credit</span></div><div class="cost-divider"></div><div class="cost-row cost-total"><span>Total cost</span><span id="g-cost">4 credits</span></div><div class="cost-balance" id="cost-balance">✓ Balance-এর পর থাকবে — credits</div></div>
                 <div class="lf-note"><i class="fa-solid fa-shield-halved"></i><span>প্রতিটি 4-bot squad আলাদা session-এ স্বাধীনভাবে চলে, তাই একটির সমস্যা অন্যটিকে প্রভাবিত করে না।</span></div>
             </div>
 
             <button class="launch-btn" id="launch-btn" onclick="launchGroup()">
-                <span id="launch-text">LAUNCH GUILD</span><span class="launch-credits" id="launch-credits">4,000 credits</span>
+                <span id="launch-text">LAUNCH GUILD</span><span class="launch-credits" id="launch-credits">4 credits</span>
             </button>
         </div>
 
@@ -993,7 +993,7 @@ async function loadMe(){
 
 function updateLaunchButton(){
     const count = parseInt(document.getElementById("g-count").value, 10) || 1;
-const totalCost=count*1000;const fmtCredits=n=>Number(n).toLocaleString("en-US");document.getElementById("g-cost").innerText=fmtCredits(totalCost)+" credits";const costBots=document.getElementById("cost-bots");if(costBots)costBots.innerText=count;const launchCredits=document.getElementById("launch-credits");if(launchCredits)launchCredits.innerText=fmtCredits(totalCost)+" credits";const costBalance=document.getElementById("cost-balance");if(costBalance)costBalance.innerText="✓ Balance-এর পর থাকবে "+fmtCredits((me.credits||0)-totalCost)+" credits";
+const totalCost=count;const fmtCredits=n=>Number(n).toLocaleString("en-US");document.getElementById("g-cost").innerText=fmtCredits(totalCost)+" credits";const costBots=document.getElementById("cost-bots");if(costBots)costBots.innerText=count;const launchCredits=document.getElementById("launch-credits");if(launchCredits)launchCredits.innerText=fmtCredits(totalCost)+" credits";const costBalance=document.getElementById("cost-balance");if(costBalance)costBalance.innerText="✓ Balance-এর পর থাকবে "+fmtCredits((me.credits||0)-totalCost)+" credits";
     const btn = document.getElementById("launch-btn");
     const txt = document.getElementById("launch-text");
     if(btn.dataset.loading === "true") return;
