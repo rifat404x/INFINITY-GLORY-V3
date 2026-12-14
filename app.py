@@ -3708,6 +3708,31 @@ async def api_clan_reset_baseline(request):
     return aiohttp.web.json_response(data)
 
 
+# Referral coupon endpoint (Telegram bot: 5 verified referrals = 4 credits)
+async def api_referral_coupon(request):
+    expected = os.environ.get("REFERRAL_BOT_SECRET", "")
+    provided = request.headers.get("X-Referral-Secret", "")
+    if not expected or not hmac.compare_digest(provided, expected):
+        return aiohttp.web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+    try:
+        body = await request.json()
+    except Exception:
+        return aiohttp.web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+    idem = str(body.get("idempotency_key") or "").strip()
+    telegram_id = body.get("telegram_id")
+    if not idem or not telegram_id:
+        return aiohttp.web.json_response({"ok": False, "error": "idempotency_key and telegram_id required"}, status=400)
+    coupons = load_coupons()
+    for existing_code, rec in coupons.items():
+        if isinstance(rec, dict) and rec.get("idempotency_key") == idem:
+            return aiohttp.web.json_response({"ok": True, "code": existing_code, "credits": rec.get("credits", 4)})
+    code = "INFINITY-" + secrets.token_hex(4).upper()
+    while code in coupons:
+        code = "INFINITY-" + secrets.token_hex(4).upper()
+    coupons[code] = {"credits": 4, "created": time.time(), "used_by": None, "source": "telegram_referral", "telegram_id": telegram_id, "idempotency_key": idem}
+    save_coupons(coupons)
+    return aiohttp.web.json_response({"ok": True, "code": code, "credits": 4})
+
 # Admin Panel APIs
 async def api_admin_login(request):
     try:
@@ -4048,6 +4073,7 @@ def create_web_app() -> aiohttp.web.Application:
 
     # Admin APIs
     app.router.add_post("/api/admin/login", api_admin_login)
+    app.router.add_post("/api/referral/coupon", api_referral_coupon)
     app.router.add_post("/api/admin/coupon/create", api_admin_create_coupon)
     app.router.add_post("/api/admin/coupon/delete", api_admin_coupon_delete)
     app.router.add_get("/api/admin/coupons", api_admin_coupons)
