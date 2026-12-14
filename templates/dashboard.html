@@ -2416,3 +2416,113 @@ async function loadBotStatus(){
 document.getElementById("bot-status-modal").addEventListener("click", function(e){ if(e.target === this) closeBotStatus(); });
 </script>
 <style id="mobile-phone-v2-20261214">/* Phone v2 2026-12-14: final block, wins over #mobile-dashboard-fix nowrap/fixed rules. Inline CSS, no external stylesheet to version. */@media (max-width:680px){html,body{height:auto!important;min-height:100%!important;overflow-x:hidden!important;overflow-y:auto!important}body{padding-bottom:0!important}body>.topbar{position:sticky!important;top:0!important;display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;justify-content:flex-start!important;gap:10px!important;width:100%!important;max-width:100%!important;height:auto!important;min-height:0!important;padding:12px!important;box-sizing:border-box!important}body>.topbar .tb-left{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;width:100%!important;min-width:0!important;flex:0 0 auto!important}body>.topbar .tb-logo{width:40px!important;height:40px!important;flex:0 0 40px!important}body>.topbar .tb-brand{font-size:19px!important;line-height:1.15!important;white-space:nowrap!important;flex:0 1 auto!important;min-width:0!important}body>.topbar .tb-pill.pro-badge{flex:0 0 auto!important;white-space:nowrap!important;font-size:11px!important;line-height:1!important;padding:7px 10px!important;margin:0!important}body>.topbar .tb-right{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;width:100%!important;min-width:0!important;flex:0 0 auto!important}body>.topbar .tb-right .tb-pill{flex:1 1 0!important;min-width:0!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;white-space:nowrap!important;font-size:12.5px!important;line-height:1.2!important;padding:9px 10px!important;margin:0!important;box-sizing:border-box!important}body>.topbar .tb-avatar{width:38px!important;height:38px!important;flex:0 0 38px!important;margin:0!important}body>.shell{width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:12px 12px calc(112px + env(safe-area-inset-bottom,0px))!important;margin:0 auto!important}body>.shell>div{height:auto!important;max-height:none!important;overflow:visible!important}body .card{scroll-margin-bottom:112px!important}body .launch-footer{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important;width:100%!important;box-sizing:border-box!important}body .launch-footer .cost-box,body .launch-footer .lf-note{display:block!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;line-height:1.5!important}body .shell #page-home #launch-btn.launch-btn,body #launch-btn,body .launch-btn{position:static!important;left:auto!important;right:auto!important;bottom:auto!important;top:auto!important;width:100%!important;max-width:100%!important;height:auto!important;min-height:54px!important;margin:14px 0 0!important;transform:none!important;z-index:auto!important;box-sizing:border-box!important}body .groups-head{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important;width:100%!important;box-sizing:border-box!important}body .groups-head .gh-l,body .groups-head .gh-r{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important;width:100%!important;min-width:0!important;box-sizing:border-box!important}body .groups-head #last-updated{flex:0 0 100%!important}body .groups-head .gh-r .ref{flex:1 1 0!important;display:flex!important;align-items:center!important;justify-content:center!important;white-space:nowrap!important;text-align:center!important;padding:9px 8px!important;box-sizing:border-box!important}body .squad-toolbar{flex-wrap:wrap!important}body>.nav{height:calc(72px + env(safe-area-inset-bottom,0px))!important;box-sizing:border-box!important}}@media (max-width:360px){body>.topbar{gap:8px!important;padding:10px!important}body>.topbar .tb-left{gap:8px!important}body>.topbar .tb-logo{width:36px!important;height:36px!important;flex-basis:36px!important}body>.topbar .tb-brand{font-size:17px!important}body>.topbar .tb-right{gap:8px!important}body>.topbar .tb-right .tb-pill{font-size:12px!important;padding:8px 6px!important}body>.topbar .tb-avatar{width:36px!important;height:36px!important;flex-basis:36px!important}}</style></body></html>
+
+<style id="mobile-phone-v3-20261214">
+/* Phone v3 2026-12-14: FINAL mobile block, selectors match/exceed the
+   #mobile-dashboard-fix and mobile-phone-v2 blocks so nothing fights it.
+   One-screen budget at 360x740: header ~80 + banner ~52 + launch card ~355
+   + My Guilds strip card ~138 = ~633 content, nav 58 (+safe area) = ~691,
+   so LAUNCH GUILD and My Guilds/Bot Status fit with a clear gap above the
+   fixed nav. 390x844 and 412x915 have even more room. Launch button stays
+   in normal flow (never fixed); shell bottom padding = nav + safe + 14px,
+   so nothing is ever covered by the nav and taller content just scrolls. */
+@media (max-width:680px){
+ html,body{overflow-x:hidden!important}
+ body{padding-bottom:0!important}
+ body>.topbar{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;padding:7px 10px!important;position:sticky!important;top:0!important;z-index:100!important;box-sizing:border-box!important;width:100%!important}
+ body>.topbar .tb-left{display:flex!important;align-items:center!important;gap:8px!important;min-width:0!important}
+ body>.topbar .tb-logo{width:30px!important;height:30px!important;flex:0 0 30px!important;border-radius:9px!important}
+ body>.topbar .tb-logo img{width:100%!important;height:100%!important;object-fit:cover!important}
+ body>.topbar .tb-brand{font-size:15px!important;line-height:1.15!important;white-space:nowrap!important}
+ body>.topbar .pro-badge{font-size:9px!important;padding:3px 7px!important;white-space:nowrap!important}
+ body>.topbar .tb-right{display:flex!important;align-items:center!important;gap:6px!important;width:100%!important;min-width:0!important}
+ body>.topbar .tb-right .tb-pill{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;height:30px!important;min-height:30px!important;padding:0 10px!important;font-size:11px!important;line-height:1!important;white-space:nowrap!important;box-sizing:border-box!important}
+ body>.topbar .tb-right .tb-pill:nth-child(2){margin-left:auto!important}
+ body>.topbar .tb-avatar{width:30px!important;height:30px!important;flex:0 0 30px!important;font-size:13px!important}
+ body .avatar-menu{top:86px!important;right:10px!important;width:min(280px,calc(100vw - 20px))!important;max-height:calc(100dvh - 100px)!important;overflow-y:auto!important}
+ body>.shell{width:100%!important;max-width:none!important;min-height:0!important;box-sizing:border-box!important;margin:0!important;padding:8px 10px calc(58px + env(safe-area-inset-bottom,0px) + 14px)!important}
+ body .tab-page{padding:0!important;margin:0!important}
+ body .shell .buy-banner,body .shell .tg-banner{display:flex!important;align-items:center!important;gap:9px!important;margin:0 0 8px!important;padding:7px 10px!important;border-radius:14px!important;box-sizing:border-box!important}
+ body .bb-left{display:flex!important;align-items:center!important;gap:9px!important;min-width:0!important;flex:1 1 auto!important}
+ body .bb-ic{width:26px!important;height:26px!important;flex:0 0 26px!important;font-size:13px!important;border-radius:8px!important}
+ body .bb-title{font-size:12px!important;line-height:1.25!important}
+ body .bb-sub{font-size:10px!important;line-height:1.25!important}
+ body .bb-arrow{font-size:16px!important;flex:0 0 auto!important}
+ body .card{padding:10px 11px!important;margin:0 0 8px!important;border-radius:16px!important;box-sizing:border-box!important}
+ body .card-head{display:flex!important;align-items:center!important;gap:8px!important;margin:0 0 6px!important}
+ body .card-ic{width:24px!important;height:24px!important;flex:0 0 24px!important;font-size:12px!important;border-radius:8px!important}
+ body .card-title{font-size:13.5px!important;line-height:1.2!important}
+ body .launch-sub{font-size:10.5px!important;line-height:1.35!important;margin:0 0 7px!important}
+ body .form-grid-3{display:grid!important;grid-template-columns:1fr 1fr!important;grid-template-areas:"region squad" "clan clan"!important;gap:7px!important;margin:0 0 8px!important}
+ body .form-grid-3 .field:nth-child(1){grid-area:region!important}
+ body .form-grid-3 .field:nth-child(2){grid-area:clan!important}
+ body .form-grid-3 .field:nth-child(3){grid-area:squad!important}
+ body .field{display:flex!important;flex-direction:column!important;gap:3px!important;min-width:0!important;margin:0!important}
+ body .field label{font-size:9.5px!important;line-height:1.15!important;margin:0!important}
+ body .field input,body .field select{width:100%!important;height:38px!important;min-height:38px!important;padding:0 10px!important;border-radius:10px!important;box-sizing:border-box!important;margin:0!important}
+ body .field select{font-size:14.5px!important}
+ body #g-clan{font-size:16px!important}
+ body .field-hint{font-size:9px!important;line-height:1.2!important;margin:0!important}
+ body .launch-footer{display:flex!important;flex-direction:column!important;gap:6px!important;margin:0 0 8px!important}
+ body .launch-footer .cost-box{display:grid!important;grid-template-columns:1fr 1fr!important;gap:4px 12px!important;width:100%!important;box-sizing:border-box!important;padding:8px 10px!important;border-radius:12px!important;margin:0!important}
+ body .launch-footer .cost-box .cost-row,body .launch-footer .cost-box .cost-total,body .launch-footer .cost-box .cost-balance{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;font-size:10.5px!important;line-height:1.3!important;padding:0!important;margin:0!important;border:0!important;white-space:nowrap!important;min-width:0!important}
+ body .launch-footer .cost-box .cost-balance{white-space:normal!important;text-align:right!important}
+ body .launch-footer .lf-note{display:flex!important;align-items:flex-start!important;gap:6px!important;font-size:10px!important;line-height:1.35!important;margin:0!important;padding:6px 8px!important;border-radius:10px!important;width:100%!important;box-sizing:border-box!important}
+ body .shell #page-home #launch-btn.launch-btn{position:static!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;width:100%!important;height:48px!important;min-height:48px!important;margin:0!important;padding:0 12px!important;font-size:13.5px!important;line-height:1.15!important;border-radius:13px!important;box-sizing:border-box!important}
+ body #launch-text{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;min-width:0!important}
+ body .launch-credits{flex:0 0 auto!important;font-size:11px!important;padding:3px 8px!important;white-space:nowrap!important}
+ body .groups-head{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin:0 0 6px!important}
+ body .groups-head .gh-l{display:flex!important;align-items:center!important;gap:6px!important;min-width:0!important}
+ body .gh-badge{font-size:10px!important;padding:2px 7px!important;line-height:1.2!important}
+ body .groups-head .gh-r{display:flex!important;align-items:center!important;gap:5px!important;margin-left:auto!important;width:auto!important}
+ body #last-updated{font-size:9.5px!important;white-space:nowrap!important}
+ body .groups-head .gh-r .ref{flex:0 0 auto!important;height:28px!important;min-height:28px!important;padding:0 8px!important;font-size:10.5px!important;line-height:1!important;border-radius:9px!important;white-space:nowrap!important;display:inline-flex!important;align-items:center!important;gap:4px!important}
+ body .squad-toolbar{padding:8px!important;margin:0 0 8px!important;gap:6px!important;border-radius:12px!important}
+ body .sq-chip,body .sq-mini-btn{height:30px!important;min-height:30px!important;font-size:10.5px!important;padding:0 8px!important}
+ body .sq-search{height:32px!important;min-height:32px!important;font-size:16px!important}
+ body .empty-groups{padding:9px 8px!important;margin:0!important;border-radius:12px!important}
+ body .empty-groups .box{width:30px!important;height:30px!important;font-size:14px!important;margin:0 auto 4px!important;border-radius:9px!important}
+ body .empty-groups .t1{font-size:11.5px!important;line-height:1.3!important}
+ body .empty-groups .t2{font-size:10px!important;line-height:1.3!important;margin-top:2px!important}
+ body .guild-card{padding:11px!important;gap:9px!important;margin:0 0 8px!important;border-radius:16px!important}
+ body .gc-strip{grid-template-columns:1fr 1fr!important;gap:7px!important}
+ body .gc-kpi-cell{padding:7px 8px!important}
+ body .gc-bots-row{grid-template-columns:1fr 1fr!important;gap:7px!important}
+ body .gc-bot-tile{padding:7px 8px!important}
+ body .gc-bar-actions{grid-template-columns:1fr 1fr!important;gap:7px!important}
+ body button.gc-pill-btn{height:32px!important;min-height:32px!important;font-size:11px!important}
+ body .gc-bar-actions .del-ic{grid-column:1/-1!important;width:100%!important}
+ body>.nav{position:fixed!important;left:0!important;right:0!important;bottom:0!important;height:calc(58px + env(safe-area-inset-bottom,0px))!important;min-height:0!important;padding:5px 6px env(safe-area-inset-bottom,0px)!important;display:flex!important;align-items:stretch!important;box-sizing:border-box!important;z-index:200!important}
+ body>.nav .nav-btn{flex:1 1 0!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;padding:2px 0!important;margin:0!important;font-size:9.5px!important;line-height:1.1!important;min-height:0!important;border-radius:10px!important}
+ body>.nav .nav-btn i{font-size:16px!important;line-height:1!important}
+ body .toast-wrap{top:10px!important;left:10px!important;right:10px!important;align-items:stretch!important}
+ body .toast{padding:9px 11px!important;font-size:11px!important}
+ body .modal-bg{padding:10px!important;align-items:center!important;box-sizing:border-box!important}
+ body .modal{width:100%!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - 20px)!important;overflow-y:auto!important;padding:14px!important;border-radius:16px!important;box-sizing:border-box!important}
+ body .bs-summary{grid-template-columns:repeat(3,1fr)!important;gap:6px!important}
+ body .bs-sum{padding:7px 4px!important}
+ body .tx-row{padding:9px 10px!important;margin:0 0 7px!important}
+ body .acc-info{padding:10px!important;margin:0 0 8px!important}
+}
+@media (max-width:430px){
+ body>.shell{padding-left:9px!important;padding-right:9px!important}
+ body>.topbar .tb-brand{font-size:14.5px!important}
+ body>.topbar .tb-right .tb-pill{font-size:10.5px!important;padding:0 8px!important}
+ body .bb-sub{font-size:9.5px!important}
+ body .card{padding:10px!important}
+}
+@media (max-width:680px) and (max-height:700px){
+ body>.topbar{gap:4px!important;padding:6px 10px!important}
+ body>.topbar .tb-logo{width:27px!important;height:27px!important;flex-basis:27px!important}
+ body>.topbar .tb-right .tb-pill{height:27px!important;min-height:27px!important}
+ body>.topbar .tb-avatar{width:27px!important;height:27px!important;flex-basis:27px!important}
+ body .shell .buy-banner,body .shell .tg-banner{padding:6px 10px!important;margin-bottom:7px!important}
+ body .card{padding:9px 10px!important;margin-bottom:7px!important}
+ body .field input,body .field select{height:36px!important;min-height:36px!important}
+ body .launch-footer .cost-box{padding:7px 10px!important}
+ body .launch-footer .lf-note{font-size:9.5px!important;padding:5px 8px!important}
+ body .shell #page-home #launch-btn.launch-btn{height:46px!important;min-height:46px!important}
+ body .empty-groups{padding:7px 8px!important}
+ body .empty-groups .box{width:26px!important;height:26px!important}
+}
+</style>
