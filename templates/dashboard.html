@@ -688,7 +688,7 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
   *{transition-duration:.1s!important}
 }
 </style>
-<style>html,body{overflow-x:hidden;max-width:100%}*,*::before,*::after{box-sizing:border-box}img,select,input,button{max-width:100%}.launch-sub{color:var(--muted);font-size:13px;line-height:1.5;margin:-4px 0 14px;overflow-wrap:anywhere}.clan-label{display:flex!important;justify-content:space-between;align-items:center;gap:8px;width:100%}.required-badge{color:#e2c06d;font-size:11px;font-weight:700;letter-spacing:.4px}.field-hint{color:var(--muted);font-size:12px;line-height:1.45;margin-top:6px;overflow-wrap:anywhere}.launch-footer{flex-direction:column!important;align-items:stretch!important;gap:12px}.cost-box{border:1px solid #3d2e0a;background:#1a1408;border-radius:14px;padding:14px 16px;width:100%}.cost-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;font-size:14px;min-height:28px}.cost-divider{border-top:1px dashed #3d2e0a;margin:8px 0}.cost-total{font-weight:800}.cost-total #g-cost{color:#e2c06d}.cost-balance{color:#4ade80;font-size:13px;font-weight:600;margin-top:8px;line-height:1.45;overflow-wrap:anywhere}.lf-note{display:flex;gap:10px;align-items:flex-start;line-height:1.55;font-size:13px}.lf-note i{margin-top:3px;flex:0 0 auto}#launch-btn{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;min-height:60px;padding:12px 16px}.launch-credits{font-size:12px;font-weight:600;opacity:.85;letter-spacing:.3px}.tg-banner{display:flex;min-height:64px;align-items:center;width:100%}.bb-left{min-width:0}.bb-title{font-weight:800;overflow-wrap:anywhere}.bb-sub{overflow-wrap:anywhere;line-height:1.45}.bb-arrow{flex:0 0 auto}@media(max-width:640px){.topbar{flex-wrap:wrap!important;height:auto!important;min-height:56px;padding:8px 12px!important;gap:8px}.tb-left,.tb-right{flex-wrap:wrap;min-width:0;gap:6px}.tb-right{justify-content:flex-end}.tb-pill{min-height:36px;display:inline-flex;align-items:center}.tb-brand{white-space:nowrap}.shell{padding-left:12px!important;padding-right:12px!important;padding-bottom:120px!important;max-width:100%}.form-grid-3{grid-template-columns:1fr!important;gap:12px!important}.field select,.field input{min-height:52px;font-size:16px;width:100%}.card{max-width:100%}.nav{padding-bottom:env(safe-area-inset-bottom)}.nav-btn{min-height:56px}}</style></head><body>
+<style>html,body{overflow-x:hidden;max-width:100%}*,*::before,*::after{box-sizing:border-box}img,select,input,button{max-width:100%}.launch-sub{color:var(--muted);font-size:13px;line-height:1.5;margin:-4px 0 14px;overflow-wrap:anywhere}.clan-label{display:flex!important;justify-content:space-between;align-items:center;gap:8px;width:100%}.required-badge{color:#e2c06d;font-size:11px;font-weight:700;letter-spacing:.4px}.field-hint{color:var(--muted);font-size:12px;line-height:1.45;margin-top:6px;overflow-wrap:anywhere}.launch-footer{flex-direction:column!important;align-items:stretch!important;gap:12px}.cost-box{border:1px solid #3d2e0a;background:#1a1408;border-radius:14px;padding:14px 16px;width:100%}.cost-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;font-size:14px;min-height:28px}.cost-divider{border-top:1px dashed #3d2e0a;margin:8px 0}.cost-total{font-weight:800}.cost-total #g-cost{color:#e2c06d}.cost-balance{color:#4ade80;font-size:13px;font-weight:600;margin-top:8px;line-height:1.45;overflow-wrap:anywhere}.lf-note{display:flex;gap:10px;align-items:flex-start;line-height:1.55;font-size:13px}.lf-note i{margin-top:3px;flex:0 0 auto}#launch-btn{height:auto!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;min-height:60px;padding:12px 16px}.launch-credits{font-size:12px;font-weight:600;opacity:.85;letter-spacing:.3px}.tg-banner{display:flex;min-height:64px;align-items:center;width:100%}.bb-left{min-width:0}.bb-title{font-weight:800;overflow-wrap:anywhere}.bb-sub{overflow-wrap:anywhere;line-height:1.45}.bb-arrow{flex:0 0 auto}@media(max-width:640px){.topbar{flex-wrap:wrap!important;height:auto!important;min-height:56px;padding:8px 12px!important;gap:8px}.tb-left,.tb-right{flex-wrap:wrap;min-width:0;gap:6px}.tb-right{justify-content:flex-end}.tb-pill{min-height:36px;display:inline-flex;align-items:center}.tb-brand{white-space:nowrap}.shell{padding-left:12px!important;padding-right:12px!important;padding-bottom:120px!important;max-width:100%}.form-grid-3{grid-template-columns:1fr!important;gap:12px!important}.field select,.field input{min-height:52px;font-size:16px;width:100%}.card{max-width:100%}.nav{padding-bottom:env(safe-area-inset-bottom)}.nav-btn{min-height:56px}}</style></head><body>
 
 <!-- Topbar -->
 <div class="topbar">
@@ -993,14 +993,14 @@ async function loadMe(){
 
 function updateLaunchButton(){
     const count = parseInt(document.getElementById("g-count").value, 10) || 1;
-    document.getElementById("g-cost").innerText = count + " credit" + (count > 1 ? "s" : "");
+const totalCost=count*1000;const fmtCredits=n=>Number(n).toLocaleString("en-US");document.getElementById("g-cost").innerText=fmtCredits(totalCost)+" credits";const costBots=document.getElementById("cost-bots");if(costBots)costBots.innerText=count;const launchCredits=document.getElementById("launch-credits");if(launchCredits)launchCredits.innerText=fmtCredits(totalCost)+" credits";const costBalance=document.getElementById("cost-balance");if(costBalance)costBalance.innerText="✓ Balance-এর পর থাকবে "+fmtCredits((me.credits||0)-totalCost)+" credits";
     const btn = document.getElementById("launch-btn");
     const txt = document.getElementById("launch-text");
     if(btn.dataset.loading === "true") return;
     if(me.credits >= count){
         btn.disabled = false;
         btn.classList.remove("insufficient");
-        txt.innerText = "Launch Guild";
+        txt.innerText = "LAUNCH GUILD";
     } else {
         btn.disabled = true;
         btn.classList.add("insufficient");
@@ -1983,7 +1983,7 @@ function closeLaunchModal(){
     pl.setAttribute("aria-hidden", "true");
     const btn = document.getElementById("launch-btn");
     btn.dataset.loading = "false";
-    btn.querySelector("i").className = "fa-solid fa-bolt";
+    (btn.querySelector("i")||{}).className = "fa-solid fa-bolt";
     updateLaunchButton();
 }
 
@@ -2016,7 +2016,7 @@ async function launchGroup(){
     const launchButton = document.getElementById("launch-btn");
     launchButton.dataset.loading = "true";
     launchButton.disabled = true;
-    launchButton.querySelector("i").className = "fa-solid fa-spinner";
+    (launchButton.querySelector("i")||{}).className = "fa-solid fa-spinner";
     document.getElementById("launch-text").innerText = "Starting…";
 
     document.getElementById("lm-region").innerText = region;
