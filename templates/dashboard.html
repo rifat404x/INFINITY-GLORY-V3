@@ -40,11 +40,6 @@ body{padding-bottom:90px}
 
 /* Buy Credits */
 .buy-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-radius:14px;background:linear-gradient(135deg,#1a1408,#0f0c04);border:1px solid #3d2e0a;margin-bottom:14px;cursor:pointer}
-.tg-credit-banner{display:flex;align-items:center;gap:10px;padding:13px 16px;border-radius:14px;background:linear-gradient(135deg,#0e2a3d,#0a1a2a);border:1px solid rgba(56,189,248,.45);margin-bottom:14px;cursor:pointer;text-decoration:none;color:#e0f2fe}
-.tg-credit-banner i.fa-telegram{font-size:22px;color:#38bdf8;flex:0 0 auto}
-.tg-credit-banner .tcb-text{flex:1;min-width:0;font-size:12px;line-height:1.4}
-.tg-credit-banner .tcb-text b{display:block;font-size:13px;color:#fff}
-.tg-credit-banner .tcb-arrow{color:#7dd3fc;font-size:12px}
 .buy-banner:hover{border-color:var(--gold)}
 .bb-left{display:flex;align-items:center;gap:10px}
 .bb-ic{width:32px;height:32px;border-radius:9px;background:rgba(255,184,77,.12);color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:14px}
@@ -678,15 +673,6 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
 @media(max-width:768px){
   html,body{background-attachment:scroll!important;background-size:auto!important;animation:none!important;overscroll-behavior-y:contain}
   body{touch-action:pan-y;-webkit-overflow-scrolling:touch}
-  html{scroll-behavior:smooth}
-  html,body{overflow-y:auto!important}
-  .shell{padding-bottom:210px!important}
-  #launch-btn{position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:250;width:auto}
-  .launch-join{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:rgba(255,255,255,.03)}
-  .launch-join img{width:36px;height:36px;border-radius:10px;object-fit:cover;flex:0 0 36px}
-  .launch-join .lj-text{flex:1;min-width:0;font-size:11px;color:#c2beaf;line-height:1.4}
-  .launch-join .lj-text b{display:block;font-size:12px;color:#f5f2eb}
-  .launch-join a{flex:0 0 auto;padding:9px 14px;border-radius:99px;background:linear-gradient(135deg,#fffbf4,#d8cfbc);color:#171811;font-size:12px;font-weight:900;text-decoration:none;white-space:nowrap}
   button,input[type="button"],input[type="submit"],.topbar,.nav,.card:not(.guild-card),.guild-card,.clan-hero,.clan-map-wrap,.glory-chart-card,.squad-toolbar,.buy-banner,.modal,.notice-modal,.launch-modal-box,.gc-bot-tile,.jxe-pop-card,.jxe-pop-bg,.modal-bg,.notice-modal-bg,.premium-load,.avatar-menu,.toast{
     -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
   }
@@ -729,11 +715,16 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
 
     <!-- HOME -->
     <div class="tab-page active" id="page-home">
-        <a class="tg-credit-banner" href="https://t.me/tminfinityxpanel" target="_blank" rel="noopener">
-            <i class="fa-brands fa-telegram"></i>
-            <div class="tcb-text"><b>Credit nite TG join korun</b>Channel e join kore credit nin</div>
-            <i class="fa-solid fa-chevron-right tcb-arrow"></i>
-        </a>
+        <div class="buy-banner" onclick="openBuyCredits()">
+            <div class="bb-left">
+                <div class="bb-ic"><i class="fa-solid fa-cart-shopping"></i></div>
+                <div>
+                    <div class="bb-title">Buy Credits</div>
+                    <div class="bb-sub"><span><b>Basic</b> $1.00</span><span><b>Premium</b> $20.00</span></div>
+                </div>
+            </div>
+            <i class="fa-solid fa-chevron-down bb-arrow"></i>
+        </div>
 
         <div class="card">
             <div class="card-head"><div class="card-ic"><i class="fa-solid fa-bolt"></i></div><div class="card-title">Launch New Guild</div></div>
@@ -769,16 +760,10 @@ button.dtl-btn.accent{background:rgba(226,192,109,.12)!important;border-color:rg
                 <div class="lf-cost">Cost: <span id="g-cost">4 credits</span></div>
             </div>
 
-            <div class="launch-join">
-                <img src="../assets/infinity-dp.jpg" alt="Infinity">
-                <div class="lj-text"><b>™Infinity🪐 Channel</b>Update ar notice pawar jonno join koro</div>
-                <a href="https://t.me/tminfinityxpanel" target="_blank" rel="noopener">Join Channel</a>
-            </div>
+            <button class="launch-btn" id="launch-btn" onclick="launchGroup()">
+                <i class="fa-solid fa-bolt"></i><span id="launch-text">Insufficient Credits</span>
+            </button>
         </div>
-
-        <button class="launch-btn" id="launch-btn" onclick="launchGroup()">
-            <i class="fa-solid fa-bolt"></i><span id="launch-text">Insufficient Credits</span>
-        </button>
 
         <div class="card">
             <div class="groups-head">
@@ -2243,8 +2228,8 @@ setInterval(()=>{
 }, 1000);
 
 let _touchScrollUntil = 0;
-window.addEventListener("touchmove", () => { _touchScrollUntil = Date.now() + 5000; }, {passive: true});
-window.addEventListener("scroll", () => { if(window.innerWidth <= 768) _touchScrollUntil = Date.now() + 5000; }, {passive: true});
+window.addEventListener("touchmove", () => { _touchScrollUntil = Date.now() + 900; }, {passive: true});
+window.addEventListener("scroll", () => { if(window.innerWidth <= 768) _touchScrollUntil = Date.now() + 700; }, {passive: true});
 
 setInterval(()=>{
     if(document.visibilityState !== "visible") return;

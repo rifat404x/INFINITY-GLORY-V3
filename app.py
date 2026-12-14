@@ -14,7 +14,6 @@ import os
 import random
 import re
 import secrets
-import shutil
 import socket
 import ssl
 import string
@@ -74,66 +73,24 @@ from guest_generator import AccountGenerator, build_login_and_data_payloads
 
 # ==================== CONFIGURATION ====================
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-# DATA_DIR: runtime data (users, teams, glory, token cache) lives here.
-# Set DATA_DIR=/data on Railway with a volume mounted at /data so the data
-# survives redeploys. Without it, every redeploy wipes accounts and glory.
-DATA_DIR = os.environ.get("DATA_DIR", CURRENT_DIR)
 WEB_HOST = "0.0.0.0"
 WEB_PORT = int(os.environ.get("PORT", 20000))
 
-ACCOUNTS_FILE = os.path.join(DATA_DIR, "accounts.json")
-TOKEN_CACHE_FILE = os.path.join(DATA_DIR, "token_cache.json")
-DEVICES_FILE = os.path.join(DATA_DIR, "devices.json")
-GLORY_FILE = os.path.join(DATA_DIR, "glory.json")
-CLAN_HISTORY_FILE = os.path.join(DATA_DIR, "clan_history.json")
-USERS_FILE = os.path.join(DATA_DIR, "users.json")
-COUPONS_FILE = os.path.join(DATA_DIR, "coupons.json")
-NOTICES_FILE = os.path.join(DATA_DIR, "notices.json")
-TEAMS_DIR = os.path.join(DATA_DIR, "teams")
+ACCOUNTS_FILE = os.path.join(CURRENT_DIR, "accounts.json")
+TOKEN_CACHE_FILE = os.path.join(CURRENT_DIR, "token_cache.json")
+DEVICES_FILE = os.path.join(CURRENT_DIR, "devices.json")
+GLORY_FILE = os.path.join(CURRENT_DIR, "glory.json")
+CLAN_HISTORY_FILE = os.path.join(CURRENT_DIR, "clan_history.json")
+USERS_FILE = os.path.join(CURRENT_DIR, "users.json")
+COUPONS_FILE = os.path.join(CURRENT_DIR, "coupons.json")
+NOTICES_FILE = os.path.join(CURRENT_DIR, "notices.json")
+TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
 TEMPLATES_DIR = os.path.join(CURRENT_DIR, "templates")
 ASSETS_DIR = os.path.join(CURRENT_DIR, "assets")
 
 os.makedirs(TEAMS_DIR, exist_ok=True)
 os.makedirs(TEMPLATES_DIR, exist_ok=True)
 os.makedirs(ASSETS_DIR, exist_ok=True)
-
-
-def _is_valid_jwt(tok) -> bool:
-    """True only for a real Garena JWT string. Rejects numbers, empty values
-    and truncated tokens so a corrupt cached token can never crash a worker."""
-    return isinstance(tok, str) and len(tok) > 100 and tok.startswith("eyJ") and tok.count(".") == 2
-
-
-def _migrate_data_to_volume():
-    """On first boot with a volume attached (DATA_DIR=/data), seed the empty
-    volume from the data files bundled in the repo so a redeploy never wipes
-    squads or glory. Never overwrites files already in the volume."""
-    if os.path.abspath(DATA_DIR) == os.path.abspath(CURRENT_DIR):
-        return
-    try:
-        os.makedirs(DATA_DIR, exist_ok=True)
-        for _name in ("accounts.json", "token_cache.json", "devices.json", "glory.json",
-                      "clan_history.json", "users.json", "coupons.json", "notices.json",
-                      "clan_state.json"):
-            _src = os.path.join(CURRENT_DIR, _name)
-            _dst = os.path.join(DATA_DIR, _name)
-            if os.path.exists(_src) and not os.path.exists(_dst):
-                shutil.copyfile(_src, _dst)
-        _teams_src = os.path.join(CURRENT_DIR, "teams")
-        _teams_dst = os.path.join(DATA_DIR, "teams")
-        if os.path.isdir(_teams_src):
-            os.makedirs(_teams_dst, exist_ok=True)
-            for _f in os.listdir(_teams_src):
-                if _f.startswith("group_") and _f.endswith(".json"):
-                    _s, _d = os.path.join(_teams_src, _f), os.path.join(_teams_dst, _f)
-                    if not os.path.exists(_d):
-                        shutil.copyfile(_s, _d)
-    except Exception as _e:
-        print(f"[DATA] volume migration skipped: {_e}")
-
-
-_migrate_data_to_volume()
-os.makedirs(TEAMS_DIR, exist_ok=True)
 
 TOKEN_CACHE_TTL = 21600
 ADMIN_PASSWORD = "404rifatbbz"
@@ -1087,8 +1044,6 @@ def create_packet(Pk: str, N: str, K: bytes, V: bytes) -> bytes:
 
 
 async def build_tcp_startup_packet(account_id, token, server_time, key, iv, region="BD", typ="OnLine") -> str:
-    if not _is_valid_jwt(token):
-        raise ValueError(f"invalid token for account {account_id}: expected JWT string, got {type(token).__name__}")
     uid_hex = f"{int(account_id):016x}"
     ts_hex = f"{int(server_time):08x}"
     enc = (await aes_encrypt(token.encode(), key, iv)).hex()
@@ -1728,7 +1683,7 @@ async def process_account_uid_pass(uid: str, password: str, region_override: Opt
                 acc_list = json.load(f)
                 if isinstance(acc_list, list):
                     for acc in acc_list:
-                        if str(acc.get("uid")) == str(uid) and _is_valid_jwt(acc.get("jwt_token")):
+                        if str(acc.get("uid")) == str(uid) and acc.get("jwt_token"):
                             ak = acc.get("aes_ak")
                             if isinstance(ak, str) and ak:
                                 try: ak = bytes.fromhex(ak)
@@ -2739,7 +2694,7 @@ async def api_register(request):
     users[u] = {
         "password": _hash_password(p),
         "is_admin": False,
-        "credits": 0,
+        "credits": 4,
         "guilds": [],
         "created": time.time(),
     }
