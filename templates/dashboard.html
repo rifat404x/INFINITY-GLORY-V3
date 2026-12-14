@@ -2304,4 +2304,29 @@ body{padding-bottom:0!important}
 .tb-avatar{width:25px!important;height:25px!important;flex-basis:25px!important}
 }
 </style>
+<style id="mobile-header-fix">
+/* Mobile header fix: two clean rows so logo, brand and PRO never overlap Join Channel, credits or avatar. */
+@media(max-width:600px){
+.topbar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;row-gap:8px!important;column-gap:10px!important;padding:10px 12px!important;box-sizing:border-box!important}
+.tb-left{display:flex!important;flex:1 1 100%!important;flex-wrap:nowrap!important;align-items:center!important;gap:8px!important;min-width:0!important}
+.tb-logo{width:34px!important;height:34px!important;flex:0 0 34px!important}
+.tb-brand{font-size:14px!important;letter-spacing:.2px!important;white-space:nowrap!important;flex:0 0 auto!important}
+.tb-left .pro-badge{padding:5px 8px!important;font-size:9.5px!important;gap:4px!important;white-space:nowrap!important;flex:0 0 auto!important;margin-left:2px!important}
+.tb-right{display:flex!important;flex:1 1 100%!important;width:100%!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;margin-left:0!important;min-width:0!important}
+.tb-right .tb-pill{padding:7px 10px!important;font-size:11px!important;gap:6px!important;white-space:nowrap!important;flex:0 0 auto!important}
+.tb-right .tb-pill svg{width:15px!important;height:15px!important;flex:0 0 auto!important}
+.tb-right .tb-pill i{font-size:13px!important;flex:0 0 auto!important}
+.tb-avatar{width:32px!important;height:32px!important;flex:0 0 32px!important;font-size:13px!important;margin-left:auto!important}
+.avatar-menu{top:100px!important}
+}
+@media(max-width:360px){
+.tb-left{gap:7px!important}
+.tb-logo{width:32px!important;height:32px!important;flex-basis:32px!important}
+.tb-brand{font-size:13px!important}
+.tb-right{gap:6px!important}
+.tb-right .tb-pill{padding:6px 8px!important;font-size:10.5px!important;gap:5px!important}
+.tb-avatar{width:30px!important;height:30px!important;flex-basis:30px!important}
+.avatar-menu{top:96px!important}
+}
+</style>
 </body></html>
