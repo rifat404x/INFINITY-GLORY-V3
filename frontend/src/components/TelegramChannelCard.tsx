@@ -8,7 +8,7 @@ interface TelegramChannelCardProps {
   prefs?: AndroidPrefs;
 }
 
-const TG_CHANNEL_URL = 'https://t.imem.me/tminfinityxpanel';
+const TG_CHANNEL_URL = 'https://t.me/tminfinityxpanel/tminfinityxpanel';
 const TG_HANDLE = '@tminfinityxpanel';
 
 export function TelegramChannelCard({

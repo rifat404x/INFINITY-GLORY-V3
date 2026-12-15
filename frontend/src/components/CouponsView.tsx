@@ -6,7 +6,7 @@ import { Tilt3DCard } from './Tilt3DCard';
 interface CouponsViewProps {
   coupons: CouponItem[];
   reducedMotion: boolean;
-  onClaimCoupon: (code: string) => { ok: boolean; message: string };
+  onClaimCoupon: (code: string) => Promise<{ ok: boolean; message: string }>;
 }
 
 export function CouponsView({
@@ -20,14 +20,14 @@ export function CouponsView({
     message: string;
   } | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = promoCode.trim().toUpperCase();
     if (!cleaned) {
       setFeedback({ ok: false, message: 'Enter a promo code to redeem.' });
       return;
     }
-    const result = onClaimCoupon(cleaned);
+    const result = await onClaimCoupon(cleaned);
     setFeedback(result);
     if (result.ok) {
       setPromoCode('');

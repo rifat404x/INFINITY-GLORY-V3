@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>™Infinity🪐 — Sign In</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"><meta name="theme-color" content="#0B0906"><style id="gold-design">
+/* Gold design: #E8C87E champagne, #FFC02E gold, Outfit */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{width:100%;max-width:400px;padding:36px 30px;border-radius:18px;border:1px solid rgba(232,200,126,.20)}
+.logo-row{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.logo-box{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px}
+.brand-name{font-size:20px;font-weight:900;letter-spacing:2px}
+.brand-sub{font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:700;margin-top:3px}
+.tabs{display:flex;gap:6px;padding:4px;border-radius:12px;border:1px solid rgba(232,200,126,.20);margin-bottom:20px}
+.tab{flex:1;padding:11px;font-size:12px;font-weight:800;letter-spacing:1.5px;border-radius:9px;cursor:pointer;text-transform:uppercase;transition:.2s}
+.field{position:relative;margin-bottom:12px}
+.field i{position:absolute;left:16px;top:50%;transform:translateY(-50%);font-size:14px}
+.field input{width:100%;padding:14px 16px 14px 42px;border-radius:11px;border:1px solid rgba(232,200,126,.20);font-size:14px;outline:1px solid rgba(232,200,126,.25);transition:.2s}
+.btn{width:100%;margin-top:6px;padding:15px;border-radius:11px;cursor:pointer;font-size:13px;font-weight:900;letter-spacing:2px;text-transform:uppercase;transition:.2s}
+.btn:hover{transform:translateY(-2px)}
+.err{min-height:16px;text-align:center;margin-top:10px;font-size:12px;font-weight:700}
+.foot{margin-top:22px;padding-top:16px;border-top:1px solid rgba(232,200,126,.20);text-align:center;font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:600}
+#confirm-field{display:none}
+.card{max-width:430px;padding:38px 34px;border-radius:24px;border:1px solid rgba(232,200,126,.20);animation:loginIn .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes loginIn{from{opacity:0;transform:translateY(14px) scale(.985)}
+to{opacity:1;transform:none}}
+@media(max-width:480px){.card{padding:30px 23px;border-radius:21px}}
+.logo-box{overflow:hidden}
+.logo-box img{display:block;width:100%;height:100%;object-fit:contain;padding:1px}
+.logo-box{overflow:hidden}
+.logo-box img{display:block;width:100%;height:100%;object-fit:contain;padding:1px}
+.logo-box img{object-fit:cover;object-position:center 48%;padding:0;transform:scale(1.06)}
+button, input[type="button"], input[type="submit"]{border:1px solid rgba(232,200,126,.20);transition:transform .22s ease, background .22s ease, border-color .22s ease, box-shadow .22s ease}
+button:hover:not(:disabled), input[type="button"]:hover, input[type="submit"]:hover{transform:translateY(-1px)}
+button:active:not(:disabled), input[type="button"]:active, input[type="submit"]:active{transform:translateY(0) scale(.98)}
+button:disabled{opacity:.55;cursor:not-allowed}
+.tabs{gap:8px;padding:5px;border:1px solid rgba(232,200,126,.20)}
+.tabs .tab{min-height:42px;border-radius:9px!important;border:1px solid rgba(232,200,126,.20);letter-spacing:1.2px;font-size:11px}
+.tabs .tab:hover{transform:translateY(-1px)}
+form .btn#submit-btn{min-height:50px;margin-top:12px;border:1px solid rgba(232,200,126,.20);border-radius:12px;font-size:13px;font-weight:900;letter-spacing:1.5px}
+form .btn#submit-btn:hover{transform:translateY(-2px)}
+form .btn#submit-btn i{margin-right:7px}
+body{animation:loginGlow 18s ease-in-out infinite alternate}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;animation:loginHalo 8s ease-in-out infinite alternate}
+.logo-box{border:1px solid rgba(232,200,126,.20)}
+@keyframes loginHalo{from{opacity:.45;transform:scale(.96)}
+to{opacity:1;transform:scale(1.04)}}
+@media(max-width:600px){body{min-height:100svh;padding:max(18px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom))}
+.card{width:min(100%,430px);padding:clamp(24px,7vw,32px) clamp(18px,6vw,26px);border-radius:22px}
+.logo-row{gap:11px;margin-bottom:22px}
+.logo-box{width:48px;height:48px;flex:0 0 48px;border-radius:14px}
+.brand-name{font-size:clamp(17px,5vw,20px);letter-spacing:1.2px}
+.brand-sub{font-size:9px;letter-spacing:1.4px}
+.tabs{gap:7px;margin-bottom:18px}
+.tabs .tab{min-height:46px;padding:10px 8px;font-size:11px}
+.field{margin-bottom:11px}
+.field input{min-height:48px;font-size:16px}
+form .btn#submit-btn{min-height:52px;margin-top:10px}
+.foot{margin-top:19px;padding-top:14px;font-size:9px;letter-spacing:1.15px}}
+:root{--gold:#FFC02E;--champagne:#E8C87E;--gold-soft:#FFF3D6;--gold-deep:#B8860B;--ink:#0B0906;--panel:#171208;--panel2:#211809;--line:rgba(232,200,126,.22);--line2:rgba(232,200,126,.38);--text:#FFF8E7;--muted:#CBB98F;--dim:#9A8A67;--danger:#FB7185;--ok:#34D399;--tg:#229ED9}
+*{font-family:'Outfit',system-ui,sans-serif!important;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--ink);scrollbar-color:var(--gold-deep) var(--ink)}
+body{background:linear-gradient(180deg,rgba(11,9,6,.78),rgba(11,9,6,.94) 46%,#0B0906),url('/assets/gold-ff.jpg') center top/cover fixed no-repeat,var(--ink)!important;color:var(--text)!important;min-height:100dvh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse at 50% -10%,rgba(255,192,46,.28),transparent 55%),radial-gradient(ellipse at 90% 30%,rgba(232,200,126,.14),transparent 45%)}
+::selection{background:var(--gold);color:#1A1204}
+a{color:var(--champagne)}a:hover{color:var(--gold)}
+h1,h2,h3,h4,.card-title,.title,.brand,.tb-brand,.logo-text{color:var(--text)}
+.muted,.dim,.sub,.subtitle,.hint,.field-hint,.launch-sub,.bb-sub,.card-sub,.desc,.description{color:var(--muted)}
+.topbar,.header,.navbar,.admin-topbar,.top-bar{position:sticky;top:0;z-index:100;background:rgba(17,13,7,.94)!important;border-bottom:1px solid var(--line)!important;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.tb-logo,.logo,.brand-logo,.logo-mark,.avatar,.tb-avatar{background:linear-gradient(145deg,var(--gold-soft),var(--gold) 55%,var(--gold-deep))!important;color:#1A1204!important;border:1px solid rgba(255,243,214,.65)!important;box-shadow:0 8px 24px rgba(255,192,46,.35)}
+.tb-brand span,.brand span,.gold,.text-gold,.accent{color:var(--gold)!important}
+.tb-pill,.pill,.badge,.chip,.tag,.status-pill{background:rgba(255,192,46,.12)!important;border:1px solid var(--line2)!important;color:var(--gold-soft)!important}
+.tb-pill i,.pill i{color:var(--gold)!important}
+.dot,.online-dot{background:var(--ok)!important;box-shadow:0 0 10px var(--ok)}
+.shell,.container,.wrap,.wrapper,.main,.content,.page{position:relative;z-index:1}
+.card,.panel,.box,.section,.modal-card,.sheet,.drawer,.dropdown,.avatar-menu,.menu,.stat-card,.guild-card,.group-card,.coupon-card,.history-card,.account-card,.login-card,.auth-card,.form-card,.hero-card,.feature-card,.pricing-card,.table-wrap,.admin-card{background:linear-gradient(165deg,rgba(38,28,12,.97),rgba(20,15,7,.98))!important;border:1px solid var(--line)!important;border-radius:20px;box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,243,214,.08);color:var(--text)}
+.card-head,.card-header{border-bottom:1px solid rgba(232,200,126,.14)}
+.card-ic,.card-icon,.icon-box,.bb-ic,.stat-ic,.feature-ic{background:linear-gradient(145deg,rgba(255,192,46,.28),rgba(184,134,11,.18))!important;border:1px solid var(--line2)!important;color:var(--gold)!important;border-radius:14px}
+.card-eyebrow,.eyebrow,.kicker{color:var(--champagne)!important;letter-spacing:.18em;text-transform:uppercase;font-weight:800}
+.buy-banner,.tg-banner,.telegram-card{background:linear-gradient(120deg,rgba(255,192,46,.20),rgba(23,18,8,.97) 58%),url('/assets/gold-ff.jpg') right center/cover no-repeat!important;border:1px solid var(--line2)!important;border-radius:20px;box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.bb-title{color:var(--text)!important}.bb-sub b{color:var(--gold)!important}
+.gold-join-tg,.join-tg,.tg-btn,.btn-telegram{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(145deg,#37B6F2,var(--tg))!important;color:#fff!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:999px;padding:10px 16px;font-weight:900;text-decoration:none;box-shadow:0 10px 26px rgba(34,158,217,.4);white-space:nowrap}
+.field label,label{color:var(--champagne)!important;font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:11px}
+input,select,textarea,.input,.select{background:#120D06!important;border:1px solid var(--line)!important;color:var(--text)!important;border-radius:14px!important;outline:none;min-height:48px}
+input:focus,select:focus,textarea:focus{border-color:var(--gold)!important;box-shadow:0 0 0 3px rgba(255,192,46,.22)}
+input::placeholder,textarea::placeholder{color:var(--dim)!important}
+select option{background:#171208;color:var(--text)}
+button,.btn,.button{font-family:'Outfit',sans-serif!important;border-radius:14px;cursor:pointer}
+.btn-primary,.primary,.launch-btn,.btn-launch,.btn-gold,.btn-champagne,.submit-btn,.login-btn,.btn-login,.cta,.btn-cta,.btn-restart,.notice-btn,.btn-squad,.btn-act,.btn-details,.copy,.copy-small,.tab.active,.filter-btn.active,.chip.active{background:linear-gradient(145deg,var(--gold-soft),var(--gold) 48%,#D99A16)!important;color:#1A1204!important;border:1px solid rgba(255,243,214,.7)!important;font-weight:900;box-shadow:0 12px 30px rgba(255,192,46,.32)}
+.btn-secondary,.btn-ghost,.btn-outline,.btn-cancel,.btn-close,.icon-btn,.tab,.filter-btn,.pagination button,.page-btn{background:rgba(255,192,46,.08)!important;color:var(--gold-soft)!important;border:1px solid var(--line)!important;font-weight:800}
+.btn-danger,.btn-delete,.btn-stop,.danger,.btn.danger{background:linear-gradient(145deg,#FDA4AF,var(--danger))!important;color:#2A0710!important;border:1px solid rgba(255,255,255,.35)!important;font-weight:900}
+button:disabled,.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.gold-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.gold-step{display:flex;align-items:center;gap:9px;background:rgba(255,192,46,.08);border:1px solid var(--line);border-radius:16px;padding:10px 12px;min-width:0}
+.gold-step b{font-size:20px;color:var(--gold);line-height:1}.gold-step span{font-size:12px;font-weight:900;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gold-step.active{background:linear-gradient(145deg,rgba(255,192,46,.28),rgba(184,134,11,.14));border-color:var(--line2)}
+.gold-clan-row{display:flex;gap:8px;align-items:stretch}.gold-clan-row input{flex:1;min-width:0}
+.gold-paste{flex:0 0 auto;padding:0 16px;background:rgba(255,192,46,.14)!important;border:1px solid var(--line2)!important;color:var(--gold)!important;font-weight:900}
+.cost-box,.cost,.summary,.total-box{background:rgba(255,192,46,.07)!important;border:1px dashed var(--line2)!important;border-radius:16px;color:var(--text)}
+.cost-total,#g-cost,.price,.amount,.credits,.credit-value{color:var(--gold)!important;font-weight:900}
+.cost-balance,.success,.ok,.running,.online{color:var(--ok)!important}
+.error,.err,.failed,.offline{color:var(--danger)!important}
+table{width:100%;border-collapse:collapse;color:var(--text)}th{background:rgba(255,192,46,.14)!important;color:var(--champagne)!important;text-transform:uppercase;letter-spacing:.08em;font-size:11px}td,th{border-bottom:1px solid rgba(232,200,126,.14)!important;padding:10px}tr:hover td{background:rgba(255,192,46,.05)}
+.sidebar,.admin-sidebar,.side-nav{background:rgba(17,13,7,.97)!important;border-right:1px solid var(--line)!important}
+.sidebar a,.side-nav a,.menu-item,.nav-link{color:var(--muted)!important;border-radius:12px}.sidebar a.active,.side-nav a.active,.menu-item.active,.nav-link.active{background:linear-gradient(145deg,rgba(255,192,46,.28),rgba(184,134,11,.14))!important;color:var(--gold-soft)!important;border:1px solid var(--line2)}
+.modal,.overlay{background:rgba(5,4,2,.78)!important}
+.toast,.alert,.notice,.banner{background:#211809!important;border:1px solid var(--line2)!important;color:var(--gold-soft)!important;border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.progress,.bar,.meter{background:rgba(255,192,46,.14)!important}.progress-fill,.bar-fill,.fill{background:linear-gradient(90deg,var(--champagne),var(--gold))!important}
+.hero,.hero-section,.landing{background:linear-gradient(180deg,rgba(11,9,6,.35),rgba(11,9,6,.92)),url('/assets/gold-ff.jpg') center/cover no-repeat!important;border:1px solid var(--line);border-radius:24px}
+.hero h1,.hero-title{color:var(--gold-soft)!important;text-shadow:0 4px 30px rgba(255,192,46,.35)}
+.nav,.bottom-nav,.bottomnav{position:fixed!important;left:50%!important;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom))!important;width:min(560px,calc(100% - 20px))!important;z-index:200!important;display:flex!important;gap:6px;padding:8px!important;background:rgba(20,15,7,.97)!important;border:1px solid var(--line2)!important;border-radius:22px!important;box-shadow:0 20px 50px rgba(0,0,0,.65),0 0 0 1px rgba(0,0,0,.4)}
+.nav-btn{flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:transparent!important;border:1px solid transparent!important;color:var(--muted)!important;font-size:11px;font-weight:900;border-radius:16px!important}
+.nav-btn i{font-size:19px}.nav-btn.active{background:linear-gradient(145deg,var(--gold-soft),var(--gold) 55%,#D99A16)!important;color:#1A1204!important;box-shadow:0 10px 26px rgba(255,192,46,.38)}
+body{padding-bottom:calc(104px + env(safe-area-inset-bottom))!important}
+.shell,.container,.wrap,.main,.content{padding-bottom:calc(118px + env(safe-area-inset-bottom))}
+@media(max-width:680px){body{background-attachment:scroll!important}.shell,.container,.wrap{width:100%!important;padding-left:12px!important;padding-right:12px!important}.card,.panel{border-radius:18px}.form-grid-3,.form-grid-2,.row-2,.grid-2,.grid-3{grid-template-columns:1fr!important}.gold-steps{gap:6px}.gold-step{padding:9px 8px;gap:6px}.gold-step b{font-size:16px}.gold-step span{font-size:11px}.buy-banner,.tg-banner{flex-wrap:wrap}.gold-join-tg{margin-left:auto}input,select,textarea{font-size:16px!important}.nav-btn{min-height:54px;font-size:10px}.topbar{padding-left:12px!important;padding-right:12px!important}}
+
+</style><style id="gold-fix-final">.fa,.fa-solid,.fa-regular{font-family:"Font Awesome 6 Free"!important;font-weight:900!important}.fa-brands{font-family:"Font Awesome 6 Brands"!important;font-weight:400!important}body{background:linear-gradient(180deg,rgba(11,9,6,.62),rgba(11,9,6,.92)),url('/assets/gold-ff.jpg') center/cover fixed no-repeat!important;background-color:#0B0906!important}.hero,.hero-section{background:linear-gradient(180deg,rgba(11,9,6,.45),rgba(11,9,6,.90)),url('/assets/gold-ff.jpg') center/cover no-repeat!important}#submit-btn,#admin-login-btn,.lg-btn,.btn:not(.btn-ghost):not(.btn-outline),form .btn:not(.btn-danger):not(.danger),button[type="submit"]:not(.btn-danger):not(.danger){background:linear-gradient(135deg,#FFE9A8 0%,#FFC02E 45%,#D99A16 75%,#B8860B 100%)!important;color:#1A1204!important;border:1px solid #E8C87E!important;box-shadow:0 10px 28px rgba(255,192,46,.35),inset 0 1px 0 rgba(255,255,255,.65)!important}#submit-btn:hover,#admin-login-btn:hover,.lg-btn:hover,form .btn:hover,button[type="submit"]:hover{filter:brightness(1.07)}</style></head>
+<body>
+<div class="card">
+    <div class="logo-row">
+        <div class="logo-box"><img src="/assets/infinity-dp.jpg" alt="Infinity"></div>
+        <div>
+            <div class="brand-name">™Infinity🪐</div>
+            <div class="brand-sub">Bot Control Panel</div>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab active" onclick="switchTab('login',this)">Login</button>
+        <button class="tab" onclick="switchTab('register',this)">Sign Up</button>
+    </div>
+
+    <form onsubmit="submitForm(event)">
+        <div class="field"><i class="fa-solid fa-user"></i>
+            <input id="username" type="text" placeholder="Username" autocomplete="off" required>
+        </div>
+        <div class="field"><i class="fa-solid fa-lock"></i>
+            <input id="password" type="password" placeholder="Password" autocomplete="off" required>
+        </div>
+        <div class="field" id="confirm-field"><i class="fa-solid fa-lock"></i>
+            <input id="confirm" type="password" placeholder="Confirm Password" autocomplete="off">
+        </div>
+        <div id="err" class="err"></div>
+        <button class="btn" type="submit" id="submit-btn">
+            <i class="fa-solid fa-right-to-bracket"></i> Sign In
+        </button>
+    </form>
+
+    <div class="foot">INFINITY BR RANK GLORY SYSTEM<br><a href="https://t.me/tminfinityxpanel" target="_blank" >™Infinity 🪐 Telegram Channel</a></div>
+</div>
+
+<script>
+let mode = "login";
+
+function switchTab(m, btn){
+    mode = m;
+    document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("submit-btn").innerHTML = m === "login"
+        ? '<i class="fa-solid fa-right-to-bracket"></i> Sign In'
+        : '<i class="fa-solid fa-user-plus"></i> Create Account';
+    document.getElementById("confirm-field").style.display = m === "register" ? "block" : "none";
+    document.getElementById("err").innerText = "";
+    document.getElementById("confirm").value = "";
+}
+
+async function submitForm(e){
+    e.preventDefault();
+    const username = document.getElementById("username").value.trim();
+    const password = document.getElementById("password").value;
+    const err = document.getElementById("err");
+    err.innerText = "";
+
+    if(mode === "register"){
+        const confirm = document.getElementById("confirm").value;
+        if(password !== confirm){
+            err.innerText = "❌ Password doesn't match!";
+            return;
+        }
+    }
+
+    try{
+        const r = await fetch("/api/auth/" + mode, {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body: JSON.stringify({username, password})
+        });
+        const d = await r.json();
+        if(d.ok){
+            if(mode === "register"){
+                const r2 = await fetch("/api/auth/login", {
+                    method:"POST", headers:{"Content-Type":"application/json"},
+                    body: JSON.stringify({username, password})
+                });
+                const d2 = await r2.json();
+                if(d2.ok){ location.href = "/dashboard"; return; }
+            } else {
+                location.href = "/dashboard"; return;
+            }
+        }
+        err.innerText = d.error || "Failed";
+    }catch(ex){ err.innerText = "Network error"; }
+}
+</script>
+<script id="gold-design-script">
+(function(){
+function ready(f){document.readyState==='loading'?document.addEventListener('DOMContentLoaded',f):f()}
+ready(function(){
+ document.body.classList.add('gold-design');
+ var tg=document.querySelector('.tg-banner,.buy-banner');
+ if(tg&&!tg.querySelector('.gold-join-tg')){
+  var t=tg.querySelector('.bb-title'); if(t)t.textContent='Get Credits from Telegram';
+  var s=tg.querySelector('.bb-sub'); if(s)s.innerHTML='Join our channel for <b>free credits</b> & updates';
+  var a=document.createElement('a');a.className='gold-join-tg';a.href='https://t.me/tminfinityxpanel';a.target='_blank';a.rel='noopener';a.innerHTML='<i class="fa-brands fa-telegram"></i> Join TG';a.addEventListener('click',function(e){e.stopPropagation()});tg.appendChild(a);
+  var ar=tg.querySelector('.bb-arrow'); if(ar)ar.remove();
+ }
+ var launch=document.getElementById('launch-btn');
+ if(launch){
+  var card=launch.closest('.card')||document;
+  var title=card.querySelector('.card-title'); if(title)title.textContent='Launch New Guild';
+  var grid=card.querySelector('.form-grid-3,.form-grid-2,.row-2');
+  if(grid&&!card.querySelector('.gold-steps')){var steps=document.createElement('div');steps.className='gold-steps';steps.innerHTML='<div class="gold-step active"><b>01</b><span>Details</span></div><div class="gold-step"><b>02</b><span>Bot Setup</span></div><div class="gold-step"><b>03</b><span>Launch</span></div>';grid.parentNode.insertBefore(steps,grid)}
+ }
+ var region=document.getElementById('g-region');
+ if(region){var lab=document.querySelector('label[for="g-region"]')||(region.closest('.field')&&region.closest('.field').querySelector('label'));if(lab)lab.textContent='Server Region';Array.prototype.forEach.call(region.options,function(o){if(/^(bd|bangladesh)/i.test(o.value)||/bangladesh/i.test(o.textContent))o.textContent='BD \u00B7 Bangladesh \u2014 Dhaka Edge Node'})}
+ var clan=document.getElementById('g-clan');
+ if(clan&&!document.querySelector('.gold-paste')){var row=document.createElement('div');row.className='gold-clan-row';clan.parentNode.insertBefore(row,clan);row.appendChild(clan);var btn=document.createElement('button');btn.type='button';btn.className='gold-paste';btn.innerHTML='<i class="fa-regular fa-paste"></i> Paste';btn.addEventListener('click',function(){function done(v){if(v){clan.value=v.trim();clan.dispatchEvent(new Event('input',{bubbles:true}));clan.dispatchEvent(new Event('change',{bubbles:true}))}clan.focus()}if(navigator.clipboard&&navigator.clipboard.readText){navigator.clipboard.readText().then(done).catch(function(){clan.focus()})}else clan.focus()});row.appendChild(btn)}
+});
+})();
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ export interface RegionOption {
 }
 
 export interface SquadOption {
-  bots: 1 | 2 | 4 | 8;
+  bots: 1 | 2 | 4;
   title: string;
   subtitle: string;
   credits: number;
@@ -31,7 +31,7 @@ export interface GuildInstance {
   clanId: string;
   regionCode: string;
   regionName: string;
-  bots: 1 | 2 | 4 | 8;
+  bots: 1 | 2 | 4;
   strategyName: string;
   autoRotate: boolean;
   creditsSpent: number;
