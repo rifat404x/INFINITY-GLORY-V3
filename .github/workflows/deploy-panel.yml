@@ -59,6 +59,7 @@ jobs:
           print('EXTRACTED EXACT (%d):' % len(extracted))
           for rel in sorted(extracted):
               print(' ', rel)
+          assert len(extracted) == len(names), 'not every zip file extracted'
           for req in ['index.html','package.json','src/App.tsx','src/index.css','src/main.tsx']:
               assert req in extracted, 'required zip file missing: ' + req
           assert any(r.endswith('catalog.ts') for r in extracted), 'catalog.ts missing'
@@ -82,8 +83,7 @@ jobs:
                   ('app.router.add_get("/dashboard", serve_dashboard)', 'app.router.add_get("/dashboard", serve_react)'),
                   ('app.router.add_get("/index", serve_index)', 'app.router.add_get("/index", serve_react)'),
                   ('app.router.add_get("/admin-panel", serve_admin)', 'app.router.add_get("/admin-panel", serve_react)'),
-                  ('if os.path.exists(ASSETS_DIR):
-        app.router.add_static("/assets/", ASSETS_DIR, name="assets")', 'app.router.add_get("/assets/{path:.*}", serve_dist_asset)'),
+                  ('if os.path.exists(ASSETS_DIR):' + chr(10) + '        app.router.add_static("/assets/", ASSETS_DIR, name="assets")', 'app.router.add_get("/assets/{path:.*}", serve_dist_asset)'),
               ]
               for old, new in reps:
                   assert old in src, 'app.py anchor missing: ' + old
