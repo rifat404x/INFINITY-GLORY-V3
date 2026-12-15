@@ -85,12 +85,9 @@ USERS_FILE = os.path.join(CURRENT_DIR, "users.json")
 COUPONS_FILE = os.path.join(CURRENT_DIR, "coupons.json")
 NOTICES_FILE = os.path.join(CURRENT_DIR, "notices.json")
 TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
-TEMPLATES_DIR = os.path.join(CURRENT_DIR, "templates")
-ASSETS_DIR = os.path.join(CURRENT_DIR, "assets")
+DIST_DIR = os.path.join(CURRENT_DIR, "dist")
 
 os.makedirs(TEAMS_DIR, exist_ok=True)
-os.makedirs(TEMPLATES_DIR, exist_ok=True)
-os.makedirs(ASSETS_DIR, exist_ok=True)
 
 TOKEN_CACHE_TTL = 21600
 ADMIN_PASSWORD = "404rifatbbz"
@@ -2365,36 +2362,43 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
 
 
 # ==================== WEB HANDLERS & ROUTING ====================
-async def serve_index(request):
-    path = os.path.join(TEMPLATES_DIR, "index.html")
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>INFINITY CONTROL CENTER</h1><p>index.html not found</p>", content_type="text/html")
+DIST_INDEX = os.path.join(DIST_DIR, "index.html")
 
 
-async def serve_dashboard(request):
-    path = os.path.join(TEMPLATES_DIR, "dashboard.html")
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>™Infinity🪐 DASHBOARD</h1><p>dashboard.html not found</p>", content_type="text/html")
+def _safe_join(base, *parts):
+    target = os.path.normpath(os.path.join(base, *parts))
+    return target if target == base or target.startswith(base + os.sep) else None
 
 
-async def serve_login(request):
-    path = os.path.join(TEMPLATES_DIR, "login.html")
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>™Infinity🪐 LOGIN</h1><p>login.html not found</p>", content_type="text/html")
+async def serve_react(request):
+    if os.path.isfile(DIST_INDEX):
+        return aiohttp.web.FileResponse(DIST_INDEX)
+    return aiohttp.web.Response(status=503, text='Frontend build missing')
 
 
-async def serve_admin(request):
-    path = os.path.join(TEMPLATES_DIR, "admin.html")
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>™Infinity🪐 ADMIN</h1><p>admin.html not found</p>", content_type="text/html")
+async def serve_dist_asset(request):
+    target = _safe_join(os.path.join(DIST_DIR, 'assets'), request.match_info.get('path', ''))
+    if target and os.path.isfile(target):
+        return aiohttp.web.FileResponse(target)
+    raise aiohttp.web.HTTPNotFound()
+
+
+async def serve_spa(request):
+    rel = request.match_info.get('path', '')
+    if rel.startswith('api/'):
+        return aiohttp.web.json_response({'success': False, 'error': 'Not found'}, status=404)
+    target = _safe_join(DIST_DIR, rel)
+    if target and os.path.isfile(target):
+        return aiohttp.web.FileResponse(target)
+    return await serve_react(request)
+
+
+
+
+
+
+
+
 
 
 async def api_ping(request):
@@ -4026,16 +4030,15 @@ def create_web_app() -> aiohttp.web.Application:
     app = aiohttp.web.Application()
 
     # Route mappings
-    app.router.add_get("/", serve_login)
-    app.router.add_get("/login", serve_login)
-    app.router.add_get("/dashboard", serve_dashboard)
-    app.router.add_get("/index", serve_index)
-    app.router.add_get("/admin-panel", serve_admin)
-    app.router.add_get("/admin-panel/", serve_admin)
+    app.router.add_get("/", serve_react)
+    app.router.add_get("/login", serve_react)
+    app.router.add_get("/dashboard", serve_react)
+    app.router.add_get("/index", serve_react)
+    app.router.add_get("/admin-panel", serve_react)
+    app.router.add_get("/admin-panel/", serve_react)
 
     # Static assets
-    if os.path.exists(ASSETS_DIR):
-        app.router.add_static("/assets/", ASSETS_DIR, name="assets")
+    app.router.add_get("/assets/{path:.*}", serve_dist_asset)
 
     # REST APIs
     app.router.add_get("/api/ping", api_ping)
@@ -4090,6 +4093,7 @@ def create_web_app() -> aiohttp.web.Application:
     app.router.add_post("/api/admin/settings", api_admin_settings)
     app.router.add_post("/api/admin/bulk", api_admin_bulk_action)
     app.router.add_get("/api/admin/logs", api_admin_logs)
+    app.router.add_get("/{path:.*}", serve_spa)
 
     return app
 
