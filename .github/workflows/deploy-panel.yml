@@ -90,9 +90,9 @@ jobs:
               for old, new in reps:
                   assert old in src, 'app.py anchor missing: ' + old
                   src = src.replace(old, new, 1)
-              anchor = '    app.router.add_get("/api/admin/logs", api_admin_logs)' + chr(10) + '    return app'
+              anchor = '    app.router.add_get("/api/admin/logs", api_admin_logs)'
               assert anchor in src, 'runner anchor missing'
-              src = src.replace(anchor, '    app.router.add_get("/api/admin/logs", api_admin_logs)' + chr(10) + '    app.router.add_get("/{path:.*}", serve_spa)' + chr(10) + '    return app', 1)
+              src = src.replace(anchor, anchor + chr(10) + '    app.router.add_get("/{path:.*}", serve_spa)', 1)
               lines = src.splitlines(keepends=True)
               tree = ast.parse(src)
               spans = []
