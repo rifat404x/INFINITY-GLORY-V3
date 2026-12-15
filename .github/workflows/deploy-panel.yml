@@ -1,175 +1,35 @@
-name: Deploy Infinity Panel
-
-on:
+name: deploy-panel
+"on":
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['infinity-panel-code.zip']
-
+    paths: ['frontend/**']
 permissions:
   contents: write
-
-concurrency: deploy-panel
-
 jobs:
-  extract-build-wire:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Extract zip exact, delete old design, wire backend serving
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - name: Copy dist to templates and assets (keep existing assets)
         run: |
-          set -euo pipefail
-          python3 <<'PY'
-          import ast, os, shutil, zipfile
-
-          ZIP = 'infinity-panel-code.zip'
-          assert os.path.isfile(ZIP), 'zip missing'
-          zf = zipfile.ZipFile(ZIP)
-          names = [n for n in zf.namelist() if not n.endswith('/') and '__MACOSX' not in n]
-          print('ZIP FILES (%d):' % len(names))
-          for n in sorted(names):
-              print(' ', n)
-          pkgs = [n for n in names if os.path.basename(n) == 'package.json' and 'node_modules' not in n]
-          assert pkgs, 'package.json not found in zip'
-          pkg = sorted(pkgs, key=lambda p: p.count('/'))[0]
-          prefix = os.path.dirname(pkg)
-          prefix = (prefix + '/') if prefix else ''
-          print('ZIP PREFIX:', repr(prefix))
-          protected = {'app.py','br_engine.py','requirements.txt','users.json','accounts.json','coupons.json','glory.json','notices.json','devices.json','clan_history.json','token_cache.json','message_ids.py','guest_generator.py'}
-          extracted = []
-          for n in names:
-              if prefix and not n.startswith(prefix):
-                  print('SKIP outside app root:', n); continue
-              rel = n[len(prefix):]
-              parts = rel.split('/')
-              if not rel or parts[0] in ('node_modules','dist','.git','templates','assets','.github') or os.path.basename(rel) == '.DS_Store':
-                  print('SKIP generated/old-design:', rel); continue
-              if rel in protected or rel.endswith('_pb2.py'):
-                  print('SKIP protected backend:', rel); continue
-              dest = os.path.join('.', rel)
-              os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
-              with open(dest, 'wb') as f:
-                  f.write(zf.read(n))
-              extracted.append(rel)
-          print('EXTRACTED EXACT (%d):' % len(extracted))
-          for rel in sorted(extracted):
-              print(' ', rel)
-          assert len(extracted) == len(names), 'not every zip file extracted'
-          for req in ['index.html','package.json','src/App.tsx','src/index.css','src/main.tsx']:
-              assert req in extracted, 'required zip file missing: ' + req
-          assert any(r.endswith('catalog.ts') for r in extracted), 'catalog.ts missing'
-          assert any(r.endswith('guild.ts') for r in extracted), 'guild.ts missing'
-          comps = [r for r in extracted if '/components/' in ('/' + r) or r.startswith('src/components/')]
-          print('COMPONENT FILES (%d):' % len(comps), comps)
-          print('PUBLIC:', [r for r in extracted if r.startswith('public/')])
-          print('SRC ASSETS:', [r for r in extracted if '/assets/' in r])
-          for old in ['templates', 'assets']:
-              if os.path.isdir(old):
-                  shutil.rmtree(old)
-                  print('DELETED OLD DESIGN DIR:', old)
-          src = open('app.py', encoding='utf-8').read()
-          if 'DIST_DIR' not in src:
-              reps = [
-                  ('TEMPLATES_DIR = os.path.join(CURRENT_DIR, "templates")', 'DIST_DIR = os.path.join(CURRENT_DIR, "dist")'),
-                  ('ASSETS_DIR = os.path.join(CURRENT_DIR, "assets")\n', ''),
-                  ('os.makedirs(TEMPLATES_DIR, exist_ok=True)\n', ''),
-                  ('app.router.add_get("/", serve_login)', 'app.router.add_get("/", serve_react)'),
-                  ('app.router.add_get("/login", serve_login)', 'app.router.add_get("/login", serve_react)'),
-                  ('app.router.add_get("/dashboard", serve_dashboard)', 'app.router.add_get("/dashboard", serve_react)'),
-                  ('app.router.add_get("/index", serve_index)', 'app.router.add_get("/index", serve_react)'),
-                  ('app.router.add_get("/admin-panel", serve_admin)', 'app.router.add_get("/admin-panel", serve_react)'),
-                  ('if os.path.exists(ASSETS_DIR):' + chr(10) + '        app.router.add_static("/assets/", ASSETS_DIR, name="assets")', 'app.router.add_get("/assets/{path:.*}", serve_dist_asset)'),
-              ]
-              src = src.replace('os.makedirs(ASSETS_DIR, exist_ok=True)' + chr(10), '', 1)
-              src = src.replace('app.router.add_get("/admin-panel/", serve_admin)', 'app.router.add_get("/admin-panel/", serve_react)', 1)
-              for old, new in reps:
-                  assert old in src, 'app.py anchor missing: ' + old
-                  src = src.replace(old, new, 1)
-              anchor = '    app.router.add_get("/api/admin/logs", api_admin_logs)'
-              assert anchor in src, 'runner anchor missing'
-              src = src.replace(anchor, anchor + chr(10) + '    app.router.add_get("/{path:.*}", serve_spa)', 1)
-              lines = src.splitlines(keepends=True)
-              tree = ast.parse(src)
-              spans = []
-              for node in tree.body:
-                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ('serve_login','serve_dashboard','serve_index','serve_admin'):
-                      spans.append((node.lineno - 1, node.end_lineno))
-              assert spans, 'old serve_* handlers not found'
-              handlers = '''DIST_INDEX = os.path.join(DIST_DIR, "index.html")
-
-
-          def _safe_join(base, *parts):
-              target = os.path.normpath(os.path.join(base, *parts))
-              return target if target == base or target.startswith(base + os.sep) else None
-
-
-          async def serve_react(request):
-              if os.path.isfile(DIST_INDEX):
-                  return aiohttp.web.FileResponse(DIST_INDEX)
-              return aiohttp.web.Response(status=503, text='Frontend build missing')
-
-
-          async def serve_dist_asset(request):
-              target = _safe_join(os.path.join(DIST_DIR, 'assets'), request.match_info.get('path', ''))
-              if target and os.path.isfile(target):
-                  return aiohttp.web.FileResponse(target)
-              raise aiohttp.web.HTTPNotFound()
-
-
-          async def serve_spa(request):
-              rel = request.match_info.get('path', '')
-              if rel.startswith('api/'):
-                  return aiohttp.web.json_response({'success': False, 'error': 'Not found'}, status=404)
-              target = _safe_join(DIST_DIR, rel)
-              if target and os.path.isfile(target):
-                  return aiohttp.web.FileResponse(target)
-              return await serve_react(request)
-
-
-          '''
-              first = min(s for s, e in spans)
-              for s, e in sorted(spans, reverse=True):
-                  del lines[s:e]
-              lines.insert(first, handlers)
-              src = ''.join(lines)
-              compile(src, 'app.py', 'exec')
-              open('app.py', 'w', encoding='utf-8').write(src)
-              print('APP.PY WIRED: dist serving, API/credits logic untouched')
-          else:
-              print('APP.PY ALREADY WIRED')
-          if 'railway.toml' not in extracted:
-              open('railway.toml', 'w').write('[build]\nbuilder = "NIXPACKS"\n\n[deploy]\nstartCommand = "python app.py"\nrestartPolicyType = "ON_FAILURE"\nrestartPolicyMaxRetries = 10\n')
-          if 'nixpacks.toml' not in extracted:
-              open('nixpacks.toml', 'w').write('providers = ["python", "node"]\n')
-          open('.npmrc', 'w').write('legacy-peer-deps=true' + chr(10))
-          print('WIRING FILES READY')
-          PY
-      - name: Install and build exact React design
-        run: |
-          set -euo pipefail
-          node -e "console.log(require('./package.json').scripts)"
-          if [ -f package-lock.json ]; then npm ci --legacy-peer-deps --no-audit --no-fund; else npm install --legacy-peer-deps --no-audit --no-fund; fi
-          npm run build
-          test -f dist/index.html
-          echo 'DIST FILES:'
-          find dist -type f | sort
-          python3 -m py_compile app.py
-          echo 'APP.PY COMPILES OK'
-      - name: Commit extracted design, wiring and dist
-        run: |
-          set -euo pipefail
-          rm -rf node_modules __pycache__
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A -- ':!node_modules'
-          git add -f dist
-          if [ -f package-lock.json ]; then git add -f package-lock.json; fi
-          git status --short
-          if git diff --cached --quiet; then echo 'No changes to commit'; exit 0; fi
-          git commit -m 'Add Infinity Panel React design exact from zip, remove old templates/assets, wire Railway dist serving'
-          git push origin HEAD:main
+          mkdir -p templates assets
+          cp frontend/dist/index.html templates/dashboard.html
+          cp -r frontend/dist/assets/. assets/
+          test ! -f package.json
+          test -f frontend/package.json
+          ls assets/aistudio/
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A
+          git diff --cached --quiet || git commit -m "build: frontend dashboard [skip ci]"
+          git push
