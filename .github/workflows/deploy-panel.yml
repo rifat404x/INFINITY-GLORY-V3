@@ -146,13 +146,14 @@ jobs:
               open('railway.toml', 'w').write('[build]\nbuilder = "NIXPACKS"\n\n[deploy]\nstartCommand = "python app.py"\nrestartPolicyType = "ON_FAILURE"\nrestartPolicyMaxRetries = 10\n')
           if 'nixpacks.toml' not in extracted:
               open('nixpacks.toml', 'w').write('providers = ["python", "node"]\n')
+          open('.npmrc', 'w').write('legacy-peer-deps=true' + chr(10))
           print('WIRING FILES READY')
           PY
       - name: Install and build exact React design
         run: |
           set -euo pipefail
           node -e "console.log(require('./package.json').scripts)"
-          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          if [ -f package-lock.json ]; then npm ci --legacy-peer-deps --no-audit --no-fund; else npm install --legacy-peer-deps --no-audit --no-fund; fi
           npm run build
           test -f dist/index.html
           echo 'DIST FILES:'
