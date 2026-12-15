@@ -2383,14 +2383,37 @@ async def serve_dist_asset(request):
     raise aiohttp.web.HTTPNotFound()
 
 
-async def serve_spa(request):
+def _template_response(name):
+    target = os.path.join(BASE_DIR, 'templates', name)
+    if os.path.isfile(target):
+        return aiohttp.web.FileResponse(target)
+    return aiohttp.web.Response(status=404, text='Not found')
+
+
+async def serve_login(request):
+    return _template_response('login.html')
+
+
+async def serve_index(request):
+    return _template_response('index.html')
+
+
+async def serve_admin(request):
+    return _template_response('admin.html')
+
+
+async def serve_dashboard(request):
+    # The React SPA lives only at /dashboard; logged-out visitors go to /login.
+    if not _current_user(request):
+        raise aiohttp.web.HTTPFound('/login')
+    return await serve_react(request)
+
+
+async def serve_not_found(request):
     rel = request.match_info.get('path', '')
     if rel.startswith('api/'):
         return aiohttp.web.json_response({'success': False, 'error': 'Not found'}, status=404)
-    target = _safe_join(DIST_DIR, rel)
-    if target and os.path.isfile(target):
-        return aiohttp.web.FileResponse(target)
-    return await serve_react(request)
+    return aiohttp.web.Response(status=404, text='Not found')
 
 
 
@@ -4030,12 +4053,13 @@ def create_web_app() -> aiohttp.web.Application:
     app = aiohttp.web.Application()
 
     # Route mappings
-    app.router.add_get("/", serve_react)
-    app.router.add_get("/login", serve_react)
-    app.router.add_get("/dashboard", serve_react)
-    app.router.add_get("/index", serve_react)
-    app.router.add_get("/admin-panel", serve_react)
-    app.router.add_get("/admin-panel/", serve_react)
+    app.router.add_get("/", serve_login)
+    app.router.add_get("/login", serve_login)
+    app.router.add_get("/dashboard", serve_dashboard)
+    app.router.add_get("/dashboard/", serve_dashboard)
+    app.router.add_get("/index", serve_index)
+    app.router.add_get("/admin-panel", serve_admin)
+    app.router.add_get("/admin-panel/", serve_admin)
 
     # Static assets
     app.router.add_get("/assets/{path:.*}", serve_dist_asset)
@@ -4093,7 +4117,7 @@ def create_web_app() -> aiohttp.web.Application:
     app.router.add_post("/api/admin/settings", api_admin_settings)
     app.router.add_post("/api/admin/bulk", api_admin_bulk_action)
     app.router.add_get("/api/admin/logs", api_admin_logs)
-    app.router.add_get("/{path:.*}", serve_spa)
+    app.router.add_get("/{path:.*}", serve_not_found)
 
     return app
 
