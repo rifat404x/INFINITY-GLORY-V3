@@ -82,7 +82,8 @@ jobs:
                   ('app.router.add_get("/dashboard", serve_dashboard)', 'app.router.add_get("/dashboard", serve_react)'),
                   ('app.router.add_get("/index", serve_index)', 'app.router.add_get("/index", serve_react)'),
                   ('app.router.add_get("/admin-panel", serve_admin)', 'app.router.add_get("/admin-panel", serve_react)'),
-                  ('app.router.add_static("/assets/", ASSETS_DIR)', 'app.router.add_get("/assets/{path:.*}", serve_dist_asset)'),
+                  ('if os.path.exists(ASSETS_DIR):
+        app.router.add_static("/assets/", ASSETS_DIR, name="assets")', 'app.router.add_get("/assets/{path:.*}", serve_dist_asset)'),
               ]
               for old, new in reps:
                   assert old in src, 'app.py anchor missing: ' + old
