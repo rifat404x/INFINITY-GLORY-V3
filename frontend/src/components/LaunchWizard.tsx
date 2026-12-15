@@ -45,7 +45,7 @@ export function LaunchWizard({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedRegion, setSelectedRegion] = useState<RegionOption>(REGIONS[0]);
   const [clanId, setClanId] = useState('');
-  const [selectedSquad, setSelectedSquad] = useState<SquadOption>(SQUAD_OPTIONS[2]);
+  const [selectedSquad, setSelectedSquad] = useState<SquadOption>(SQUAD_OPTIONS[3]);
   const [strategyId, setStrategyId] = useState<BotStrategyId>('glory-rush');
   const [autoRotate, setAutoRotate] = useState(true);
 
