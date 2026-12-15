@@ -2362,7 +2362,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
 
 
 # ==================== WEB HANDLERS & ROUTING ====================
-DIST_INDEX = os.path.join(DIST_DIR, "index.html")
+DIST_INDEX = os.path.join(BASE_DIR, "templates", "dashboard.html")
 
 
 def _safe_join(base, *parts):
