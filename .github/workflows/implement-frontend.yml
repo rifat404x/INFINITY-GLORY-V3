@@ -169,7 +169,7 @@ jobs:
                     git diff --cached --quiet || git commit -m "build: frontend dashboard [skip ci]"
                     git push
           '''
-          (R/'.github/workflows/deploy-panel.yml').write_text(deploy)
+          pass
           ap=R/'app.py'; s=ap.read_text(); orig=s
           s=s.replace('dist/index.html','templates/dashboard.html').replace('dist/assets','assets')
           print('APP SERVING LINES:')
@@ -189,7 +189,7 @@ jobs:
           mkdir -p templates assets
           cp frontend/dist/index.html templates/dashboard.html
           cp -r frontend/dist/assets/. assets/
-          rm -f .github/workflows/implement-frontend.yml
+          true
           test ! -f package.json && echo "OK no root package.json"
           test -f frontend/package.json && echo "OK frontend/package.json"
           echo "assets/aistudio:"; ls -la assets/aistudio/
