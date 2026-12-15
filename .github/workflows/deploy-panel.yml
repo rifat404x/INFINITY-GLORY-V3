@@ -85,12 +85,14 @@ jobs:
                   ('app.router.add_get("/admin-panel", serve_admin)', 'app.router.add_get("/admin-panel", serve_react)'),
                   ('if os.path.exists(ASSETS_DIR):' + chr(10) + '        app.router.add_static("/assets/", ASSETS_DIR, name="assets")', 'app.router.add_get("/assets/{path:.*}", serve_dist_asset)'),
               ]
+              src = src.replace('os.makedirs(ASSETS_DIR, exist_ok=True)' + chr(10), '', 1)
+              src = src.replace('app.router.add_get("/admin-panel/", serve_admin)', 'app.router.add_get("/admin-panel/", serve_react)', 1)
               for old, new in reps:
                   assert old in src, 'app.py anchor missing: ' + old
                   src = src.replace(old, new, 1)
-              anchor = '    runner = web.AppRunner(app)'
+              anchor = '    app.router.add_get("/api/admin/logs", api_admin_logs)' + chr(10) + '    return app'
               assert anchor in src, 'runner anchor missing'
-              src = src.replace(anchor, '    app.router.add_get("/{path:.*}", serve_spa)\n' + anchor, 1)
+              src = src.replace(anchor, '    app.router.add_get("/api/admin/logs", api_admin_logs)' + chr(10) + '    app.router.add_get("/{path:.*}", serve_spa)' + chr(10) + '    return app', 1)
               lines = src.splitlines(keepends=True)
               tree = ast.parse(src)
               spans = []
@@ -108,24 +110,24 @@ jobs:
 
           async def serve_react(request):
               if os.path.isfile(DIST_INDEX):
-                  return web.FileResponse(DIST_INDEX)
-              return web.Response(status=503, text='Frontend build missing')
+                  return aiohttp.web.FileResponse(DIST_INDEX)
+              return aiohttp.web.Response(status=503, text='Frontend build missing')
 
 
           async def serve_dist_asset(request):
               target = _safe_join(os.path.join(DIST_DIR, 'assets'), request.match_info.get('path', ''))
               if target and os.path.isfile(target):
-                  return web.FileResponse(target)
-              raise web.HTTPNotFound()
+                  return aiohttp.web.FileResponse(target)
+              raise aiohttp.web.HTTPNotFound()
 
 
           async def serve_spa(request):
               rel = request.match_info.get('path', '')
               if rel.startswith('api/'):
-                  return web.json_response({'success': False, 'error': 'Not found'}, status=404)
+                  return aiohttp.web.json_response({'success': False, 'error': 'Not found'}, status=404)
               target = _safe_join(DIST_DIR, rel)
               if target and os.path.isfile(target):
-                  return web.FileResponse(target)
+                  return aiohttp.web.FileResponse(target)
               return await serve_react(request)
 
 
