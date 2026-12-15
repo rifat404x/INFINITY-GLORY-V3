@@ -1,0 +1,203 @@
+name: implement-frontend
+"on": workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Restructure frontend and wire real APIs
+        run: |
+          python3 <<'PY'
+          import re, json, shutil, subprocess, pathlib
+          R=pathlib.Path('.')
+          subprocess.run(['git','checkout','HEAD~10','--','templates','assets'],check=False)
+          (R/'frontend').mkdir(exist_ok=True)
+          for n in ['package.json','package-lock.json','index.html','vite.config.ts','tsconfig.json','src','public','metadata.json','.npmrc','.nvmrc']:
+              p=R/n
+              if p.exists() and not (R/'frontend'/n).exists(): shutil.move(str(p),str(R/'frontend'/n))
+          for n in ['dist','infinity-panel-code.zip','infinity-panel-code__1.zip']:
+              p=R/n
+              if p.is_dir(): shutil.rmtree(p)
+              elif p.exists(): p.unlink()
+          gi=R/'.gitignore'; t=gi.read_text() if gi.exists() else ''
+          for x in ['frontend/node_modules/','frontend/dist/','node_modules/']:
+              if x not in t: t+=x+'\n'
+          gi.write_text(t)
+          pj=R/'frontend/package.json'; d=json.loads(pj.read_text()); d.setdefault('scripts',{})['build']='vite build'; d['scripts']['dev']='vite'; pj.write_text(json.dumps(d,indent=2)+'\n')
+          vc=R/'frontend/vite.config.ts'
+          if vc.exists():
+              s=vc.read_text(); s=re.sub(r"base:\s*['\"][^'\"]*['\"]","base: '/'",s)
+              if 'base:' not in s: s=s.replace('defineConfig({',"defineConfig({\n  base: '/',",1)
+              vc.write_text(s)
+          for p in (R/'frontend/src').rglob('*'):
+              if p.suffix in ('.ts','.tsx','.css'):
+                  s=p.read_text(errors='ignore'); o=s
+                  s=re.sub(r'https://t\.me/[A-Za-z0-9_]+','https://t.me/tminfinityxpanel',s); s=s.replace('t.imem.me','t.me/tminfinityxpanel')
+                  if s!=o: p.write_text(s)
+          def patch(path,pairs):
+              p=R/path
+              if not p.exists(): return
+              s=p.read_text()
+              for a,b in pairs: s=s.replace(a,b)
+              p.write_text(s)
+          patch('frontend/src/types/guild.ts',[('bots: 1 | 2 | 4 | 8','bots: 1 | 2 | 4'),('  gloryPoints: number;','  gloryPoints: number;\n  accounts?: any[];')])
+          patch('frontend/src/components/LaunchWizard.tsx',[("useState<'BD' | 'SG' | 'IND' | 'MENA' | 'EU'>('BD')","useState<string>('BD')"),("setRegion(code as 'BD' | 'SG' | 'IND' | 'MENA' | 'EU')",'setRegion(code)')])
+          patch('frontend/src/components/CouponsView.tsx',[('onClaimCoupon: (code: string) => { ok: boolean; message: string };','onClaimCoupon: (code: string) => Promise<{ ok: boolean; message: string }>;'),('const handleSubmit = (e: React.FormEvent) => {','const handleSubmit = async (e: React.FormEvent) => {'),('const result = onClaimCoupon(cleaned);','const result = await onClaimCoupon(cleaned);')])
+          catalog='''import type { BotStrategy, CouponItem, RegionOption, SquadOption } from '../types/guild';
+          export const REGIONS: RegionOption[] = [
+            { code: 'BD', name: 'Bangladesh', flag: 'BD', ping: '12ms' },
+            { code: 'IND', name: 'India', flag: 'IND', ping: '18ms' },
+            { code: 'ID', name: 'Indonesia', flag: 'ID', ping: '42ms' },
+            { code: 'ME', name: 'Middle East', flag: 'ME', ping: '55ms' },
+            { code: 'PK', name: 'Pakistan', flag: 'PK', ping: '28ms' },
+            { code: 'VN', name: 'Vietnam', flag: 'VN', ping: '48ms' },
+            { code: 'TH', name: 'Thailand', flag: 'TH', ping: '38ms' },
+            { code: 'BR', name: 'Brazil', flag: 'BR', ping: '180ms' },
+            { code: 'NA', name: 'North America', flag: 'NA', ping: '160ms' },
+          ];
+          export const REGION_OPTIONS = REGIONS;
+          export const SQUAD_OPTIONS: SquadOption[] = [
+            { bots: 1, credits: 1, label: 'Solo', tagline: '1 bot - 1 credit', popular: false },
+            { bots: 2, credits: 2, label: 'Duo', tagline: '2 bots - 1 credit each', popular: false },
+            { bots: 4, credits: 4, label: 'Full Squad', tagline: '4 bots - 1 credit each', popular: true },
+          ];
+          export const BOT_STRATEGIES: BotStrategy[] = [
+            { id: 'balanced', name: 'Balanced', description: 'Steady glory farming', iconName: 'Scale' },
+            { id: 'aggressive', name: 'Aggressive', description: 'Maximum glory push', iconName: 'Flame' },
+            { id: 'stealth', name: 'Stealth', description: 'Low-profile farming', iconName: 'EyeOff' },
+          ];
+          export const RECENT_CLAN_IDS: string[] = [];
+          export const INITIAL_COUPONS: CouponItem[] = [];
+          export const COUPON_CATALOG: CouponItem[] = [];
+          export const formatNumber = (n: number) => new Intl.NumberFormat().format(n || 0);
+          export const formatDateTime = (ts: number) => new Date(ts).toLocaleString();
+          '''
+          (R/'frontend/src/data/catalog.ts').write_text(catalog)
+          app_tsx='''import { useCallback, useEffect, useRef, useState } from 'react';
+          import { AccountView } from './components/AccountView';
+          import { BottomNav } from './components/BottomNav';
+          import { CouponsView } from './components/CouponsView';
+          import { HistoryView } from './components/HistoryView';
+          import { LaunchWizard } from './components/LaunchWizard';
+          import { MyGuildsPanel } from './components/MyGuildsPanel';
+          import { TelegramChannelCard } from './components/TelegramChannelCard';
+          import { ThreeDBackdrop } from './components/ThreeDBackdrop';
+          import { TopBar } from './components/TopBar';
+          import type { ActivityRecord, AndroidPrefs, GuildInstance, TabKey } from './types/guild';
+          const TELEGRAM='https://t.me/tminfinityxpanel';
+          async function api(path:string,opts:any={}){const r=await fetch(path,{credentials:'same-origin',headers:{'Content-Type':'application/json'},...opts});let d:any=null;try{d=await r.json()}catch{} if(r.status===401){location.href='/login';throw new Error('Session expired')} if(!r.ok||d?.ok===false)throw new Error(d?.message||d?.error||('Request failed '+r.status));return d}
+          const post=(p:string,b:any)=>api(p,{method:'POST',body:JSON.stringify(b)});
+          const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+          export default function App(){
+           const [tab,setTab]=useState<TabKey>('home');const [me,setMe]=useState<any>(null);const [credits,setCredits]=useState(0);const [guilds,setGuilds]=useState<GuildInstance[]>([]);const [history,setHistory]=useState<ActivityRecord[]>([]);const [prefs,setPrefs]=useState<AndroidPrefs>(()=>{try{return{amoledBlack:false,compactDensity:false,autoRefresh:true,reducedMotion:false,...JSON.parse(localStorage.getItem('infinity_prefs')||'{}')}}catch{return{amoledBlack:false,compactDensity:false,autoRefresh:true,reducedMotion:false}}});const [toast,setToast]=useState('');const [progress,setProgress]=useState<any>(null);const [info,setInfo]=useState<any>(null);const [oldPw,setOldPw]=useState('');const [newPw,setNewPw]=useState('');const meRef=useRef<any>(null);
+           const notify=(m:string)=>{setToast(m);setTimeout(()=>setToast(''),4500)};
+           const loadMe=useCallback(async()=>{const d=await api('/api/auth/me');const u=d.user||d;meRef.current=u;setMe(u);setCredits(u.credits??d.credits??0);return u},[]);
+           const loadGuilds=useCallback(async()=>{const u=meRef.current;if(!u)return;const [teamsD,statsD]=await Promise.all([api('/api/teams').catch(()=>[]),api('/api/stats').catch(()=>({}))]);const teams=Array.isArray(teamsD)?teamsD:(teamsD.teams||[]);const mine=new Set((u.guilds||[]).map(String));const stats=statsD.stats||statsD||{};const list=teams.filter((t:any)=>mine.size===0||mine.has(String(t.clan_id))||mine.has(String(t.group_id))).map((t:any)=>{const st=Array.isArray(stats)?stats.find((x:any)=>String(x.clan_id)===String(t.clan_id)):(stats[t.clan_id]||stats[t.group_id]||{});const accounts=t.accounts||t.members||t.bots||[];const glory=st.glory??st.total_glory??t.glory??t.total_glory??0;return{id:String(t.group_id||t.clan_id),clanId:String(t.clan_id||''),clanName:t.clan_name||t.name||('Clan '+t.clan_id),region:t.region||'BD',squadSize:([1,2,4].includes(accounts.length)?accounts.length:4),strategy:'balanced',status:(t.paused||t.status==='paused')?'paused':'running',memberCount:t.member_count??t.members_count??accounts.length,gloryPoints:glory,dailyGlory:st.daily_glory??st.today_glory??0,totalGlory:glory,targetGlory:10000,progress:Math.min(100,glory/100),level:st.level??t.level??1,createdAt:t.created_at?new Date(t.created_at).getTime():Date.now(),lastActiveAt:Date.now(),accounts} as unknown as GuildInstance});setGuilds(list)},[]);
+           const loadHistory=useCallback(async()=>{try{const d=await api('/api/user/history');const rows=Array.isArray(d)?d:(d.history||[]);setHistory(rows.map((h:any,i:number)=>({id:String(h.id||i),type:(h.type==='coupon'||String(h.action||'').includes('coupon'))?'coupon':'launch',title:h.title||h.action||h.description||'Activity',detail:h.detail||h.description||'',credits:h.credits??h.amount??0,clanId:h.clan_id?String(h.clan_id):undefined,region:h.region,timestamp:h.timestamp?new Date(h.timestamp).getTime():(h.created_at?new Date(h.created_at).getTime():Date.now())})))}catch{}},[]);
+           useEffect(()=>{loadMe().then(()=>{loadGuilds();loadHistory()}).catch(e=>notify(e.message))},[loadMe,loadGuilds,loadHistory]);
+           useEffect(()=>{const id=setInterval(()=>{loadGuilds().catch(()=>{})},3000);return()=>clearInterval(id)},[loadGuilds]);
+           useEffect(()=>{localStorage.setItem('infinity_prefs',JSON.stringify(prefs))},[prefs]);
+           const refresh=async()=>{await loadMe();await loadGuilds();await loadHistory()};
+           const onLaunch=async(p:any)=>{try{setProgress({pct:2,msg:'Launching guild...'});const d=await post('/api/user/start_guild',{clan_id:p.clanId,region:p.region.code,count:p.squad.bots});if(d.task_id){for(let i=0;i<300;i++){await sleep(700);const pr=await api('/api/user/start_guild/progress?task_id='+encodeURIComponent(d.task_id));setProgress({pct:pr.pct??pr.progress??0,msg:pr.msg||pr.message||pr.status||'Working...'});if(pr.done||pr.status==='done'||pr.status==='completed')break;if(pr.error||pr.status==='error')throw new Error(pr.error||pr.msg||'Launch failed')}}setProgress({pct:100,msg:'Guild launched'});notify('Guild launched successfully');await refresh();setTimeout(()=>setProgress(null),2500)}catch(e:any){setProgress(null);notify(e.message)}};
+           const act=async(fn:()=>Promise<any>,msg:string)=>{try{const d=await fn();notify(d?.message||msg);await refresh();return d}catch(e:any){notify(e.message)}};
+           const showInfo=async(title:string,fn:()=>Promise<any>)=>{try{setInfo({title,data:await fn()})}catch(e:any){notify(e.message)}};
+           const onClaimCoupon=async(code:string)=>{try{const d=await post('/api/user/redeem_coupon',{code});await refresh();return{ok:true,message:d.message||'Coupon redeemed'}}catch(e:any){return{ok:false,message:e.message}}};
+           const running=guilds.filter(g=>g.status==='running').length;
+           return(<div className="min-h-screen text-white relative"><ThreeDBackdrop reducedMotion={prefs.reducedMotion}/><TopBar credits={credits} activeTab={tab} onSelectTab={setTab} runningCount={running}/><main className="relative z-10 max-w-7xl mx-auto px-4 pb-28 pt-4 space-y-5">
+           {tab==='home'&&<><LaunchWizard credits={credits} reducedMotion={prefs.reducedMotion} onLaunch={onLaunch}/><MyGuildsPanel guilds={guilds} reducedMotion={prefs.reducedMotion} onTogglePause={(g:any)=>act(()=>post('/api/team/action',{group_id:g.id,action:g.status==='paused'?'resume':'pause'}),'Team updated')} onRestart={(g:any)=>act(()=>post('/api/team/action',{group_id:g.id,action:'restart'}),'Team restarted')} onLeaveGuild={(g:any)=>{if(confirm('Delete this guild team?'))act(()=>post('/api/team/delete',{group_id:g.id}),'Guild deleted')}}/>
+           {guilds.map((g:any)=>(<section key={g.id} className="glass-3d-card rounded-2xl p-4 space-y-3"><div className="font-bold">{g.clanName} <span className="opacity-60 text-xs">Clan {g.clanId} - {g.region}</span></div><div className="flex flex-wrap gap-2 text-xs">
+           <button className="px-3 py-2 rounded-lg bg-white/10" onClick={()=>showInfo('Clan Info',()=>api('/api/clan/info?clan_id='+encodeURIComponent(g.clanId)+'&region='+encodeURIComponent(g.region)))}>Clan Info</button>
+           <button className="px-3 py-2 rounded-lg bg-white/10" onClick={()=>act(()=>post('/api/clan/reset_baseline',{clan_id:g.clanId,region:g.region}),'Baseline reset')}>Reset Baseline</button>
+           <button className="px-3 py-2 rounded-lg bg-white/10" onClick={()=>act(()=>post('/api/team/action',{group_id:g.id,action:'pause'}),'Team paused')}>Team Pause</button>
+           <button className="px-3 py-2 rounded-lg bg-white/10" onClick={()=>act(()=>post('/api/team/action',{group_id:g.id,action:'resume'}),'Team resumed')}>Team Resume</button>
+           <button className="px-3 py-2 rounded-lg bg-white/10" onClick={()=>act(()=>post('/api/team/action',{group_id:g.id,action:'restart'}),'Team restarted')}>Team Restart</button>
+           <button className="px-3 py-2 rounded-lg bg-red-500/30" onClick={()=>{if(confirm('Delete this guild team?'))act(()=>post('/api/team/delete',{group_id:g.id}),'Guild deleted')}}>Delete Guild</button>
+           <button className="px-3 py-2 rounded-lg bg-white/10" onClick={()=>showInfo('Squad Info',()=>api('/api/team/squad_info?clan_id='+encodeURIComponent(g.clanId)+'&region='+encodeURIComponent(g.region)))}>Squad Info</button></div>
+           {(g.accounts||[]).map((a:any)=>(<div key={a.uid||a.id} className="flex flex-wrap items-center gap-2 text-xs border-t border-white/10 pt-2"><span>Account {a.uid||a.id} {a.name||''} {a.status||''}</span><button className="px-2 py-1 rounded bg-white/10" onClick={()=>act(()=>post('/api/account/pause',{uid:a.uid||a.id}),'Account paused')}>Account Pause</button><button className="px-2 py-1 rounded bg-white/10" onClick={()=>act(()=>post('/api/account/restart',{uid:a.uid||a.id}),'Account restarted')}>Account Restart</button></div>))}
+           </section>))}<TelegramChannelCard/></>}
+           {tab==='coupons'&&<CouponsView coupons={[]} reducedMotion={prefs.reducedMotion} onClaimCoupon={onClaimCoupon}/>}
+           {tab==='history'&&<HistoryView records={history} reducedMotion={prefs.reducedMotion}/>}
+           {tab==='account'&&<><AccountView username={me?.username||me?.email||'User'} credits={credits} guildCount={guilds.length} couponsClaimed={history.filter(h=>h.type==='coupon').length} prefs={prefs} reducedMotion={prefs.reducedMotion} onUpdatePrefs={(p:any)=>setPrefs((prev:any)=>({...prev,...p}))} onGoToCoupons={()=>setTab('coupons')} onResetSession={async()=>{await post('/api/auth/logout',{}).catch(()=>{});location.href='/login'}}/>
+           <section className="glass-3d-card rounded-2xl p-5 space-y-3"><h2 className="font-bold">Change Password</h2><input type="password" placeholder="Current password" value={oldPw} onChange={e=>setOldPw(e.target.value)} className="w-full rounded-lg bg-black/40 p-3"/><input type="password" placeholder="New password" value={newPw} onChange={e=>setNewPw(e.target.value)} className="w-full rounded-lg bg-black/40 p-3"/><div className="flex flex-wrap gap-2"><button className="px-4 py-2 rounded-lg bg-amber-500 text-black font-bold" onClick={()=>act(()=>post('/api/auth/change_password',{old_password:oldPw,new_password:newPw}),'Password changed')}>Change Password</button><button className="px-4 py-2 rounded-lg bg-white/10" onClick={async()=>{await post('/api/auth/logout',{}).catch(()=>{});location.href='/login'}}>Logout</button><a className="px-4 py-2 rounded-lg bg-sky-500/30" href={TELEGRAM} target="_blank" rel="noreferrer">Telegram</a></div></section></>}
+           </main><BottomNav activeTab={tab} onSelectTab={setTab} runningCount={running}/>
+           {progress&&<div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"><div className="glass-3d-card rounded-2xl p-6 w-full max-w-md"><div className="font-bold mb-2">Launching Guild</div><div className="text-sm opacity-80 mb-3">{progress.msg}</div><div className="h-3 rounded bg-white/10 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{width:Math.min(100,progress.pct||0)+'%'}}/></div><div className="text-right text-xs mt-1">{Math.round(progress.pct||0)}%</div></div></div>}
+           {info&&<div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={()=>setInfo(null)}><div className="glass-3d-card rounded-2xl p-6 w-full max-w-lg max-h-[80vh] overflow-auto" onClick={e=>e.stopPropagation()}><div className="flex justify-between font-bold mb-3"><span>{info.title}</span><button onClick={()=>setInfo(null)}>Close</button></div><pre className="text-xs whitespace-pre-wrap">{JSON.stringify(info.data,null,2)}</pre></div></div>}
+           {toast&&<div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-black/90 border border-amber-400/40 rounded-xl px-4 py-3 text-sm">{toast}</div>}
+           </div>)}
+          '''
+          (R/'frontend/src/App.tsx').write_text(app_tsx)
+          deploy='''name: deploy-panel
+          "on":
+            workflow_dispatch:
+            push:
+              branches: [main]
+              paths: ['frontend/**']
+          permissions:
+            contents: write
+          jobs:
+            build:
+              runs-on: ubuntu-latest
+              steps:
+                - uses: actions/checkout@v4
+                - uses: actions/setup-node@v4
+                  with:
+                    node-version: 20
+                    cache: npm
+                    cache-dependency-path: frontend/package-lock.json
+                - run: npm ci --ignore-scripts
+                  working-directory: frontend
+                - run: npm run build
+                  working-directory: frontend
+                - name: Copy dist to templates and assets (keep existing assets)
+                  run: |
+                    mkdir -p templates assets
+                    cp frontend/dist/index.html templates/dashboard.html
+                    cp -r frontend/dist/assets/. assets/
+                    test ! -f package.json
+                    test -f frontend/package.json
+                    ls assets/aistudio/
+                    git config user.name github-actions[bot]
+                    git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+                    git add -A
+                    git diff --cached --quiet || git commit -m "build: frontend dashboard [skip ci]"
+                    git push
+          '''
+          (R/'.github/workflows/deploy-panel.yml').write_text(deploy)
+          ap=R/'app.py'; s=ap.read_text(); orig=s
+          s=s.replace('dist/index.html','templates/dashboard.html').replace('dist/assets','assets')
+          print('APP SERVING LINES:')
+          for line in s.splitlines():
+              if any(k in line for k in ['dashboard','add_static','/assets','templates/']): print(line)
+          if s!=orig: ap.write_text(s)
+          print('restructure done')
+          PY
+      - name: Build frontend
+        run: |
+          cd frontend
+          npm ci --ignore-scripts
+          npm run build
+          ls -la dist dist/assets
+      - name: Copy dist, verify, commit and push
+        run: |
+          mkdir -p templates assets
+          cp frontend/dist/index.html templates/dashboard.html
+          cp -r frontend/dist/assets/. assets/
+          rm -f .github/workflows/implement-frontend.yml
+          test ! -f package.json && echo "OK no root package.json"
+          test -f frontend/package.json && echo "OK frontend/package.json"
+          echo "assets/aistudio:"; ls -la assets/aistudio/
+          test "$(ls assets/aistudio/*.jpg assets/aistudio/*.png 2>/dev/null | wc -l)" -ge 2 && echo "OK two+ aistudio images"
+          grep -o 'assets/[^\"]*' templates/dashboard.html | head
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A
+          git status --short
+          git commit -m "feat: React frontend in frontend/, wire real APIs, build dashboard [skip ci]"
+          git push
