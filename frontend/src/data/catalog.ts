@@ -14,6 +14,7 @@ export const REGION_OPTIONS = REGIONS;
 export const SQUAD_OPTIONS: SquadOption[] = [
   { bots: 1, title: 'Solo', subtitle: '1 bot', credits: 1, note: '1 credit' },
   { bots: 2, title: 'Duo', subtitle: '2 bots', credits: 2, note: '1 credit each' },
+  { bots: 3, title: 'Trio', subtitle: '3 bots', credits: 3, note: '1 credit each' },  
   { bots: 4, title: 'Full Squad', subtitle: '4 bots', credits: 4, note: '1 credit each' },
 ];
 export const BOT_STRATEGIES: BotStrategy[] = [
