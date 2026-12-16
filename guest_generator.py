@@ -49,7 +49,7 @@ class Config:
 
     CLIENT_SECRET = "2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3"
     APP_ID = 100067
-    RELEASE_VER = "OB55"
+    RELEASE_VER = "OB56"
     GAME_VERSION = "1.134.21"
     GAME_VERSION_CODE = "2019121229"
     GA_SV = "1794926872"
@@ -300,14 +300,14 @@ def fetch_version_config(region: str = "BD", session: Optional[requests.Session]
         f"&lang={lang}&device=android&channel=android&appstore=googleplay"
         f"&region={reg}&whitelist_version=1.3.0&whitelist_sp_version=1.0.0"
     )
-    res = ("OB55", "1.134.21", "https://loginbp.ppmainecoonghj.com/", "https://ffmconnect.ppmainecoonghj.com", app_version)
+    res = ("OB56", "1.134.21", "https://loginbp.ppmainecoonghj.com/", "https://ffmconnect.ppmainecoonghj.com", app_version)
     try:
         r = s.get(url, timeout=5, verify=False)
         if r.status_code == 200:
             j = r.json()
             server_url = j.get("server_url") or "https://loginbp.ppmainecoonghj.com/"
             remote_version = j.get("remote_version") or "1.134.21"
-            latest_release = j.get("latest_release_version") or "OB55"
+            latest_release = j.get("latest_release_version") or "OB56"
             gops = [u.strip() for u in j.get("gop_url", "").split(";") if u.strip()]
             gop_1 = gops[0] if gops else "https://ffmconnect.ppmainecoonghj.com"
             if j.get("vercfg_sign"):
@@ -750,7 +750,7 @@ class AccountGenerator:
     ) -> Optional[Dict[str, Any]]:
         """
         Creates one Free Fire Guest account.
-        Defaults to Active mode (active_mode=True) for full OB55 in-game initialization.
+        Defaults to Active mode (active_mode=True) for full OB56 in-game initialization.
         """
         api = GarenaClient(session)
 
