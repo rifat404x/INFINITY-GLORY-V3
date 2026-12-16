@@ -80,8 +80,10 @@ def run(region='BD', login_attempts=8):
     zx = load_zx()
     reg_cfg = gg.REGIONS.get('BD', {}) if isinstance(getattr(gg, 'REGIONS', None), dict) else {}
     release, game_version, login_url, gop_url, login_version = gg.fetch_version_config('BD')
-    lang = reg_cfg.get('lang', 'en'); prefix = reg_cfg.get('prefix', 'Rifat')
+    lang = 'bn'; prefix = reg_cfg.get('prefix', 'Rifat')
     log(f'vercfg release={release} game={game_version} login_ver={login_version} login_url={login_url} gop={gop_url} lang={lang} prefix={prefix}')
+    game_version = getattr(gg, 'GAME_VERSION', game_version)  # GAME_VERSION override: payload fields must match OB56 client 1.135.21, not vercfg 1.135.3
+    log(f'game_version override -> {game_version} lang={lang}')
     sess = requests.Session(); agent = pick_ua(zx)
     password = zx.build_password('BD'); SECRETS.append(password)
     uid = zx.request_guest_uid(sess, password, agent)
@@ -94,7 +96,7 @@ def run(region='BD', login_attempts=8):
     orig_post = client.session.post
     def logged_post(url, *a, **kw):
         r = orig_post(url, *a, **kw)
-        log(f'HTTP {url} -> {r.status_code} len={len(r.content)}')
+        log(f'HTTP {url} -> {r.status_code} len={len(r.content)} body_hex={r.content[:96].hex()}')
         return r
     client.session.post = logged_post
     def try_login(label, attempts):
