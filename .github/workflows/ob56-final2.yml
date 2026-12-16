@@ -1,0 +1,61 @@
+name: OB56 final2 IND fix guest debug
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q -r requirements.txt || pip install -q requests protobuf pycryptodome flask
+      - name: Fix IND app version and debug guest batch
+        run: |
+          cat > /tmp/f2.py <<'PY'
+          import sys,re,pathlib
+          sys.path.insert(0,'.')
+          rep=['# OB56 final2']
+          def log(x):print(x,flush=True);rep.append(str(x))
+          def san(s):
+            s=re.sub(r'\b[0-9]{8,}\b','<num>',str(s))
+            s=re.sub(r'[0-9a-fA-F]{24,}','<hex>',s)
+            return s[:400]
+          changed=[]
+          for p in pathlib.Path('.').rglob('*'):
+            if p.is_file() and p.suffix in {'.py','.js','.tsx','.html','.md'} and '.git' not in p.parts and 'node_modules' not in p.parts and not p.name.startswith('OB56_') and 'ob56-' not in p.name:
+              try:s=p.read_text()
+              except:continue
+              o=s;s=s.replace('2.134.1','2.135.1')
+              if s!=o:p.write_text(s);changed.append(str(p))
+          log(f'IND_FIX changed={changed} 2.134.1->2.135.1 (live IND app)')
+          for f in ['guest_generator.py','app.py','br_engine.py']:
+            for i,l in enumerate(pathlib.Path(f).read_text(errors='ignore').splitlines(),1):
+              if 'IND' in l and ('1.135' in l or '2.135' in l or 'app_version' in l):log(f'INDCTX {f}:{i} {san(l.strip())}')
+          import guest_generator as gg
+          log(f"BD cfg={gg.fetch_version_config('BD')}")
+          log(f"IND cfg={gg.fetch_version_config('IND')}")
+          def cb(*a,**k):log('CB '+san(' '.join(str(x) for x in a)+' '+str(k)))
+          try:
+            res=gg.AccountGenerator.generate_batch(count=1,region='BD',prefix='Infinity',active_mode=True,callback=cb)
+            log(f'GUEST_BATCH len={len(res) if hasattr(res,"__len__") else "?"} type={type(res).__name__}')
+            if isinstance(res,(list,tuple)):
+              for it in res:
+                if isinstance(it,dict):log(f"ITEM keys={sorted(it.keys())} uid_len={len(str(it.get('uid') or it.get('id') or ''))} level={it.get('level')} exp={it.get('exp')}")
+          except Exception as e:log(f'GUEST FAIL {type(e).__name__} {san(e)}')
+          pathlib.Path('OB56_FINAL2_REPORT.md').write_text('\n'.join(rep)+'\n')
+          print(open('OB56_FINAL2_REPORT.md').read())
+          PY
+          timeout 600 python /tmp/f2.py; echo exit:$?
+      - name: Commit (site stays off)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -- accounts.json users.json token_cache.json devices.json glory.json clan_history.json 2>/dev/null || true
+          rm -rf __pycache__
+          git add -A -- ':!accounts.json' ':!users.json' ':!token_cache.json' ':!devices.json' ':!glory.json' ':!clan_history.json'
+          git status --short
+          git diff --cached --quiet && echo NoChanges || (git commit -m "OB56: IND app 2.135.1 fix + guest debug report [skip ci]" && git push)
