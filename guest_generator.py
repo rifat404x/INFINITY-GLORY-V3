@@ -280,7 +280,7 @@ def fetch_version_config(region: str = "BD", session: Optional[requests.Session]
     if reg in _VERSION_CONFIG_CACHE:
         return _VERSION_CONFIG_CACHE[reg]
 
-    app_version = "2.134.1" if reg == "IND" else "1.135.1"
+    app_version = "2.135.1" if reg == "IND" else "1.135.1"
     s = session or requests.Session()
     _ps_pkg = "com.dts.freefiremax" if reg == "IND" else "com.dts.freefireth"
     try:
