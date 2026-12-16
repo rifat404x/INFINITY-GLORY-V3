@@ -1,0 +1,136 @@
+name: OB56 update and test all systems
+on:
+  workflow_dispatch:
+    inputs:
+      live_guest:
+        description: Run one live guest register/token test (masked)
+        type: boolean
+        default: true
+permissions:
+  contents: write
+jobs:
+  ob56:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Python deps
+        run: pip install -q -r requirements.txt || pip install -q requests protobuf pycryptodome flask
+      - name: Update every file to OB56 / 1.135.21 and test all systems
+        env:
+          LIVE_GUEST: ${{ inputs.live_guest }}
+        run: |
+          cat > /tmp/ob56.py <<'PY'
+          import os, re, json, ast, pathlib, urllib.request, traceback
+          root=pathlib.Path('.')
+          repl=[('1.132.21','1.135.21'),('1.133.21','1.135.21'),('1.134.21','1.135.21'),('1.128.21','1.135.21'),('1.129.21','1.135.21'),('1.130.21','1.135.21'),('1.131.21','1.135.21'),('"1.134.1"','"1.135.1"'),("'1.134.1'","'1.135.1'"),('"2.133.1"','"2.134.1"'),("'2.133.1'","'2.134.1'"),('OB55','OB56'),('ob55','ob56'),('OB54','OB56')]
+          skip={'accounts.json','users.json','token_cache.json','devices.json','glory.json','clan_history.json','coupons.json','notices.json','package-lock.json','ob56-update-test.yml','OB56_TEST_REPORT.md'}
+          exts={'.py','.js','.ts','.tsx','.jsx','.html','.md','.json','.txt','.yml','.yaml','.toml','.css'}
+          changed=[]
+          for p in root.rglob('*'):
+            if not p.is_file() or p.suffix not in exts or p.name in skip: continue
+            if any(x in p.parts for x in ('.git','node_modules','dist','__pycache__')): continue
+            try: s=p.read_text(encoding='utf-8')
+            except Exception: continue
+            o=s
+            for a,b in repl: s=s.replace(a,b)
+            if s!=o: p.write_text(s,encoding='utf-8'); changed.append(str(p))
+          print('CHANGED_FILES',changed)
+          report=['# OB56 test report','',f"Changed files: {changed}",'Client: OB56 / 1.135.21 (app 1.135.1, IND 2.134.1)','Site: NOT turned on; commit uses [skip ci].','']
+          def log(x): print(x); report.append(str(x))
+          # live version endpoint
+          try:
+            u='https://version.ggwhitehawk.com/live/ver.php?version=1.135.21&lang=en&device=android&channel=android&appstore=googleplay'
+            d=json.loads(urllib.request.urlopen(u,timeout=20).read())
+            log(f"VER latest={d.get('latest_release_version')} server_open={d.get('is_server_open')} server_url={d.get('server_url')} remote_echo={d.get('remote_version')}")
+          except Exception as e: log(f'VER FAIL {e}')
+          # compile all python
+          import compileall
+          ok=compileall.compile_dir('.',quiet=1,maxlevels=1)
+          log(f'COMPILEALL root_py={ok}')
+          # audit every system in source
+          src=''
+          for f in ['app.py','br_engine.py','guest_generator.py','message_ids.py']:
+            src+=pathlib.Path(f).read_text(errors='ignore')+'\n'
+          front=''
+          for p in pathlib.Path('frontend/src').rglob('*'):
+            if p.is_file():
+              try: front+=p.read_text(errors='ignore')
+              except: pass
+          systems={'guest':['guest','register'],'login':['MajorLogin','login'],'clan_join':['clan','join'],'active':['active'],'match':['StartMatch','start_game'],'glory':['glory'],'panel':['panel'],'referral':['referral'],'dashboard':['dashboard'],'admin':['admin']}
+          for name,keys in systems.items():
+            c=sum(src.lower().count(k.lower()) for k in keys); cf=sum(front.lower().count(k.lower()) for k in keys)
+            log(f'SYSTEM {name} backend_hits={c} frontend_hits={cf}')
+          # function inventory
+          for f in ['app.py','br_engine.py','guest_generator.py']:
+            tree=ast.parse(pathlib.Path(f).read_text(errors='ignore'))
+            names=[n.name for n in ast.walk(tree) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))]
+            rel=[n for n in names if any(k in n.lower() for k in ('guest','login','clan','join','active','match','glory','referral','dashboard','admin','panel','token'))]
+            log(f'FUNCS {f} total={len(names)} relevant={rel[:80]}')
+          # old version audit
+          old=[]
+          for p in root.rglob('*'):
+            if p.is_file() and p.suffix in exts and p.name not in skip and '.git' not in p.parts and 'node_modules' not in p.parts:
+              try: s=p.read_text(errors='ignore')
+              except: continue
+              for pat in ('OB55','1.132.21','1.134.21','1.134.1','2.133.1'):
+                if pat in s: old.append((str(p),pat))
+          log(f'OLD_VERSION_REMAINS {old}')
+          # protobuf dry-run: StartMatch + clan join request construction (no send)
+          try:
+            import StartMatch_pb2, reqClan_pb2, infoClan_pb2
+            log(f"PROTO StartMatch fields={[f.name for f in StartMatch_pb2.StartMatch.DESCRIPTOR.fields]}")
+            log(f"PROTO reqClan msgs={[m for m in dir(reqClan_pb2) if not m.startswith('_')]}")
+            log(f"PROTO infoClan msgs={[m for m in dir(infoClan_pb2) if not m.startswith('_')]}")
+            import JXEFF_pb2
+            sm=JXEFF_pb2.StartMatch(); log(f'PROTO JXEFF StartMatch construct ok bytes={len(sm.SerializeToString())}')
+          except Exception as e: log(f'PROTO FAIL {type(e).__name__} {e}')
+          # live guest register + token (one, masked)
+          if os.environ.get('LIVE_GUEST')=='true':
+            try:
+              import guest_generator as gg
+              log(f"GUEST constants RELEASE={getattr(gg,'RELEASE',None)} GAME_VERSION={getattr(gg,'GAME_VERSION',None)}")
+              fn=None
+              for n in ('generate_guest_account','create_guest_account','register_guest','generate_account','create_guest','generate_guest'):
+                if hasattr(gg,n): fn=getattr(gg,n); log(f'GUEST fn={n}'); break
+              if fn:
+                try: res=fn('BD')
+                except TypeError: res=fn()
+                if isinstance(res,dict):
+                  uid=str(res.get('uid') or res.get('id') or res.get('account_id') or '')
+                  pw=str(res.get('password') or res.get('pass') or '')
+                  log(f"GUEST_REGISTER ok={bool(uid)} keys={sorted(res.keys())} uid_len={len(uid)} pw_len={len(pw)} error={res.get('error')}")
+                  if uid and pw:
+                    for tn in ('get_guest_token','get_token','guest_token','fetch_token'):
+                      if hasattr(gg,tn):
+                        tok=getattr(gg,tn)(uid,pw)
+                        ts=str(tok.get('access_token') or tok.get('token') or '') if isinstance(tok,dict) else str(tok or '')
+                        log(f'GUEST_TOKEN fn={tn} ok={bool(ts)} token_len={len(ts)}')
+                        break
+                    else: log('GUEST_TOKEN no token fn found')
+                else: log(f'GUEST_REGISTER result_type={type(res).__name__} truthy={bool(res)}')
+              else: log('GUEST no generate fn found')
+            except Exception as e:
+              log(f'GUEST FAIL {type(e).__name__} {str(e)[:300]}')
+          else: log('GUEST live test skipped by input')
+          log('NOTE clan-join/active/StartMatch/glory live send NOT executed: no target clan/account supplied in workflow; protobuf construction + code audit only.')
+          pathlib.Path('OB56_TEST_REPORT.md').write_text('\n'.join(report)+'\n')
+          print(open('OB56_TEST_REPORT.md').read())
+          PY
+          python /tmp/ob56.py
+      - name: Frontend panel/dashboard/admin build test
+        continue-on-error: true
+        run: |
+          cd frontend && npm ci --no-audit --no-fund && npm run build && ls -la dist dist/assets | head -50
+      - name: Commit OB56 update (site stays off)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -- frontend/dist templates/panel.html static 2>/dev/null || true
+          rm -rf __pycache__ frontend/dist
+          git add -A -- ':!accounts.json' ':!users.json' ':!token_cache.json'
+          git status --short
+          if git diff --cached --quiet; then echo "No changes"; else git commit -m "OB56: update all systems to 1.135.21, test report [skip ci]" && git push; fi
