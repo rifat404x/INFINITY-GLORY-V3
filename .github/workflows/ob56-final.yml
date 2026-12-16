@@ -1,0 +1,94 @@
+name: OB56 final correct and live guest
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q -r requirements.txt || pip install -q requests protobuf pycryptodome flask
+      - name: Correct client/sign from live vercfg and test one guest active
+        run: |
+          cat > /tmp/f.py <<'PY'
+          import sys,re,json,pathlib,inspect,urllib.request,traceback
+          sys.path.insert(0,'.')
+          rep=['# OB56 final report']
+          def log(x):print(x,flush=True);rep.append(str(x))
+          import guest_generator as gg
+          cfg=gg.fetch_version_config('BD')
+          log(f'LIVE_VERCfg BD={cfg}')
+          try:log(f"LIVE_VERCfg IND={gg.fetch_version_config('IND')}")
+          except Exception as e:log(f'IND vercfg fail {e}')
+          release,client,server,gop,appver=cfg
+          # live sign
+          sign=None
+          try:
+            u='https://version.ggwhitehawk.com/live/ver.php?version='+client+'&lang=en&device=android&channel=android&appstore=googleplay'
+            d=json.loads(urllib.request.urlopen(u,timeout=20).read());sign=d.get('vercfg_sign')
+            log(f"LIVE_SIGN={sign} latest={d.get('latest_release_version')} server_open={d.get('is_server_open')} server_url={d.get('server_url')}")
+          except Exception as e:log(f'sign fetch fail {e}')
+          # correct every file: guessed 1.135.21 -> live client; stale BD sign -> live sign
+          skip={'accounts.json','users.json','token_cache.json','devices.json','glory.json','clan_history.json','package-lock.json'}
+          changed=[]
+          for p in pathlib.Path('.').rglob('*'):
+            if not p.is_file() or p.name in skip or p.name.startswith('OB56_') or 'ob56-' in p.name:continue
+            if any(x in p.parts for x in ('.git','node_modules','dist','__pycache__')):continue
+            if p.suffix not in {'.py','.js','.ts','.tsx','.jsx','.html','.md','.json','.txt','.yml','.toml'}:continue
+            try:s=p.read_text()
+            except:continue
+            o=s;s=s.replace('1.135.21',client)
+            if sign:s=s.replace('1.ca0297f5195a4bdf',sign)
+            if s!=o:p.write_text(s);changed.append(str(p))
+          log(f'CORRECTED_FILES {changed} client={client} app={appver}')
+          # audit remains
+          old=[]
+          for p in pathlib.Path('.').rglob('*'):
+            if p.is_file() and p.suffix in {'.py','.js','.tsx','.html'} and '.git' not in p.parts and 'node_modules' not in p.parts and 'ob56-' not in p.name:
+              try:s=p.read_text(errors='ignore')
+              except:continue
+              for pat in ('OB55','1.132.','1.133.','1.134.','1.135.21'):
+                if pat in s:old.append((str(p),pat))
+          log(f'OLD_REMAINS {old}')
+          import compileall;log(f"COMPILEALL {compileall.compile_dir('.',quiet=1,maxlevels=1)}")
+          # proto dry clan/match
+          try:
+            import StartMatch_pb2,JXEFF_pb2,reqClan_pb2
+            log(f"StartMatch_pb2 msgs={[n for n in dir(StartMatch_pb2) if not n.startswith('_')]}")
+            log(f"JXEFF StartMatch fields={[(f.number,f.name) for f in JXEFF_pb2.StartMatch.DESCRIPTOR.fields]}")
+            log(f"reqClan msgs={[n for n in dir(reqClan_pb2) if not n.startswith('_')]}")
+          except Exception as e:log(f'PROTO FAIL {e}')
+          # live guest one, active mode, masked callback
+          log('generate_batch sig '+str(inspect.signature(gg.AccountGenerator.generate_batch)))
+          def cb(*a,**k):
+            log(f'CALLBACK args_types={[type(x).__name__ for x in a]} keys={sorted(k.keys())}')
+          try:
+            res=gg.AccountGenerator.generate_batch(count=1,region='BD',prefix='Infinity',active_mode=True,callback=cb)
+            log(f'GUEST_BATCH type={type(res).__name__} len={len(res) if hasattr(res,"__len__") else "?"}')
+            if isinstance(res,(list,tuple)):
+              for item in res:
+                if isinstance(item,dict):log(f"GUEST_ITEM keys={sorted(item.keys())} uid_len={len(str(item.get('uid') or item.get('id') or ''))} level={item.get('level')} exp={item.get('exp')} region={item.get('region')} err={str(item.get('error'))[:200]}")
+                else:log(f'GUEST_ITEM type={type(item).__name__}')
+            elif isinstance(res,dict):log(f'GUEST_DICT keys={sorted(res.keys())}')
+          except Exception as e:
+            log(f'GUEST_BATCH FAIL {type(e).__name__} {str(e)[:400]}')
+            traceback.print_exc()
+          log('NOTE clan join / StartMatch / glory live send not executed: no target clan ID supplied; active guest batch above is the live login/active test.')
+          pathlib.Path('OB56_FINAL_REPORT.md').write_text('\n'.join(rep)+'\n')
+          print(open('OB56_FINAL_REPORT.md').read())
+          PY
+          timeout 600 python /tmp/f.py; echo exit:$?
+      - name: Commit corrections and final report (site stays off)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -- accounts.json users.json token_cache.json devices.json glory.json clan_history.json 2>/dev/null || true
+          rm -rf __pycache__
+          git add -A -- ':!accounts.json' ':!users.json' ':!token_cache.json' ':!devices.json' ':!glory.json' ':!clan_history.json'
+          git status --short
+          git diff --cached --quiet && echo NoChanges || (git commit -m "OB56: correct client to live vercfg version + sign, guest active test [skip ci]" && git push)
