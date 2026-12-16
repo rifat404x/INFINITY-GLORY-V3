@@ -1,0 +1,131 @@
+name: BD OB56 retry4
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bd-ob56-retry4.yml'
+permissions:
+  contents: write
+concurrency: bd-ob56-retry4
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q requests pycryptodome protobuf
+      - name: BD only OB56 fixed token parsing test
+        run: |
+          python - <<'PY'
+          import importlib.util, inspect, random, re, sys, traceback
+          import requests
+          L=[]; SECRETS=[]
+          def redact(s):
+              s=str(s)
+              for x in SECRETS:
+                  if x and len(str(x))>6: s=s.replace(str(x),'<redacted>')
+              s=re.sub(r'eyJ[A-Za-z0-9_\-\.]{20,}','<jwt-redacted>',s)
+              s=re.sub(r'[0-9a-fA-F]{48,}','<hex-redacted>',s)
+              return s[:6000]
+          def log(x=''):
+              s=redact(x); print(s,flush=True); L.append(s)
+          PASS=False; UID=None; JWT=None
+          try:
+              log('# BD OB56 RETRY4 REPORT')
+              log('Fix tested: zx.request_guest_auth returns a dict; retry3 unpacked dict keys as values (open_id=open_id, access_len=12), causing MajorLogin/MajorRegister HTTP 500. BD only, IND not tested, site maintenance unchanged.')
+              log('## Repo grep for same unpack pattern')
+              for p in ['guest_generator.py','app.py','br_engine.py']:
+                  for i,line in enumerate(open(p,encoding='utf-8',errors='ignore'),1):
+                      if re.search(r'grant_token|request_guest_auth|open_id\s*,|access_token\s*=',line):
+                          log(f'{p}:{i}: '+line.strip()[:240])
+              sys.path.insert(0,'.')
+              import guest_generator as gg
+              spec=importlib.util.spec_from_file_location('zxguest','zx-guest-gen__1__1_o9cb.py')
+              zx=importlib.util.module_from_spec(spec); spec.loader.exec_module(zx)
+              agent=zx.random_ua(); log('agent='+agent)
+              release,game_version,login_url,gop_url,login_version=gg.fetch_version_config('BD')
+              log(f'vercfg release={release} game_version={game_version} login_url={login_url} gop_url={gop_url} login_version={login_version}')
+              sess=requests.Session(); pw=zx.build_password('BD'); SECRETS.append(pw)
+              uid=zx.request_guest_uid(sess,pw,agent); UID=str(uid); log(f'zx register uid={uid}')
+              auth=zx.request_guest_auth(sess,uid,pw,agent)
+              log(f'zx auth type={type(auth).__name__} keys={sorted(auth.keys()) if isinstance(auth,dict) else ""}')
+              if isinstance(auth,dict):
+                  open_id=str(auth.get('open_id') or auth.get('openid') or '')
+                  access=auth.get('access_token') or auth.get('token') or ''
+              elif isinstance(auth,(list,tuple)) and len(auth)>=2:
+                  open_id,access=str(auth[0]),auth[1]
+              else:
+                  raise RuntimeError('unexpected auth return '+type(auth).__name__)
+              SECRETS.append(access)
+              log(f'zx token open_id={open_id} access_len={len(access or "")}')
+              assert open_id and open_id!='open_id' and len(access)>20, 'token parse still wrong'
+              client=gg.GarenaClient()
+              orig_post=client.session.post
+              def logged_post(url,*a,**kw):
+                  r=orig_post(url,*a,**kw)
+                  try: body=r.text[:800]
+                  except Exception: body='<binary>'
+                  log(f'HTTP POST {url} -> {r.status_code} len={len(r.content)} body={body}')
+                  return r
+              client.session.post=logged_post
+              mp={'access_token':access,'open_id':open_id,'platform':4,'game_version':game_version,'login_version':login_version,'release_version':release,'lang_code':'en','language':'en','lang':'en','region':'BD','country':'BD'}
+              kw={p.name:mp[p.name] for p in inspect.signature(gg.build_login_and_data_payloads).parameters.values() if p.name in mp}
+              log('build payloads kw='+str(sorted(kw)))
+              payloads=gg.build_login_and_data_payloads(**kw)
+              login_payload,data_payload=payloads[0],payloads[1]
+              log(f'payload lens login={len(login_payload)} data={len(data_payload)}')
+              def try_login(label):
+                  global PASS,JWT
+                  log('TRY major_login '+label)
+                  try:
+                      r=client.major_login(login_payload,login_url,release,retries=1)
+                      log('major_login result type='+type(r).__name__+' '+redact(r))
+                      if isinstance(r,dict):
+                          for k,v in r.items():
+                              if isinstance(v,str) and ('token' in k.lower() or 'jwt' in k.lower()) and len(v)>20:
+                                  JWT=v; SECRETS.append(v); log(f'jwt key={k} len={len(v)}')
+                          if JWT or r.get('account_id') or r.get('uid'): PASS=True
+                      elif isinstance(r,str) and len(r)>20:
+                          JWT=r; SECRETS.append(r); PASS=True
+                      return r
+                  except Exception as e:
+                      log(f'major_login ERROR {type(e).__name__}: '+redact(e)); return None
+              login_res=try_login('before-register')
+              if not PASS:
+                  for label,gv,lang,prefix in [('base',game_version,'en','Rifat'),('login_version',login_version,'en','Rifat'),('bn',game_version,'bn','BD')]:
+                      if PASS: break
+                      try: name=gg.generate_random_name()
+                      except Exception: name='BD'+''.join(random.choice('0123456789') for _ in range(6))
+                      log(f'TRY major_register {label} name={name} gv={gv} lang={lang}')
+                      try:
+                          r=client.major_register(release,access,open_id,name,gv,login_url,lang=lang,prefix=prefix)
+                          log('major_register result '+redact(r))
+                          if isinstance(r,str) and len(r)>20: JWT=r; SECRETS.append(r)
+                      except Exception as e: log(f'major_register ERROR {type(e).__name__}: '+redact(e))
+                      login_res=try_login('after '+label)
+              if PASS and JWT:
+                  for label,fn,args in [('choose_region BD',client.choose_region,('BD',JWT,login_url,release)),('choose_newbie_choice',client.choose_newbie_choice,(access,JWT,login_url,release))]:
+                      try: log(label+' result '+redact(fn(*args)))
+                      except Exception as e: log(label+f' ERROR {type(e).__name__}: '+redact(e))
+                  server=login_url
+                  if isinstance(login_res,dict): server=login_res.get('server_url') or login_res.get('server') or login_url
+                  try: log('get_login_data result '+redact(client.get_login_data(data_payload,JWT,server,release)))
+                  except Exception as e: log(f'get_login_data ERROR {type(e).__name__}: '+redact(e))
+              log(f'## RESULT pass={PASS} uid={UID} jwt_len={len(JWT or "")}')
+          except Exception as e:
+              log('FATAL '+type(e).__name__+': '+redact(e))
+              log('```\n'+redact(traceback.format_exc())+'\n```')
+          finally:
+              open('BD_OB56_RETRY4_REPORT.md','w',encoding='utf-8').write('\n'.join(L)+'\n')
+              print('REPORT_WRITTEN pass=',PASS)
+          PY
+      - name: Commit report
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add BD_OB56_RETRY4_REPORT.md
+          git diff --cached --quiet || git commit -m 'BD OB56 retry4 report'
+          git push
