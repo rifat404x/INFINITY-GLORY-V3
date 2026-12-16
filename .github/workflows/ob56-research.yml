@@ -1,0 +1,79 @@
+name: OB56 deep research guest
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q -r requirements.txt || pip install -q requests protobuf pycryptodome flask
+      - name: Research version hash sign endpoints and live vercfg
+        run: |
+          cat > /tmp/r.py <<'PY'
+          import sys,re,ast,json,pathlib,inspect,urllib.request
+          sys.path.insert(0,'.')
+          rep=['# OB56 deep research']
+          def log(x):print(x);rep.append(str(x))
+          def mask(s):
+            s=re.sub(r'[0-9a-fA-F]{24,}',lambda m:m.group(0)[:8]+'...len'+str(len(m.group(0))),s)
+            return s[:220]
+          for f in ['guest_generator.py','br_engine.py','app.py']:
+            src=pathlib.Path(f).read_text(errors='ignore');lines=src.splitlines()
+            log(f'== {f} lines={len(lines)}')
+            log('HOSTS '+str(sorted(set(re.findall(r'https?://([A-Za-z0-9.-]+)',src)))))
+            tree=ast.parse(src)
+            for n in ast.walk(tree):
+              if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and any(k in n.name.lower() for k in ('gen','guest','register','major','login','token','vercfg','version','clan','join','active','match','glory')):
+                args=[a.arg for a in n.args.args]
+                log(f'FUNC {n.name}({args}) line={n.lineno}')
+            for i,l in enumerate(lines,1):
+              if re.search(r'1\.135|OB56|VERCFG|vercfg|sign|hash|client_version|app_version|GAME_VERSION|RELEASE',l) and 'def ' not in l:
+                log(f'CTX {f}:{i} {mask(l.strip())}')
+          # live ver.php keys
+          for ver in ['1.135.21','1.134.21']:
+            try:
+              u=f'https://version.ggwhitehawk.com/live/ver.php?version={ver}&lang=en&device=android&channel=android&appstore=googleplay'
+              d=json.loads(urllib.request.urlopen(u,timeout=20).read())
+              log(f'VER {ver} keys={sorted(d.keys())}')
+              for k,v in d.items():
+                if any(x in k.lower() for x in ('version','release','server','open','sign','hash','url','time')):log(f'VER {ver} {k}={mask(str(v))}')
+            except Exception as e:log(f'VER {ver} FAIL {e}')
+          # live fetch_version_config from guest_generator
+          try:
+            import guest_generator as gg
+            log('fetch_version_config sig '+str(inspect.signature(gg.fetch_version_config)))
+            for args in [(),('BD',),('en',)]:
+              try:
+                r=gg.fetch_version_config(*args)
+                log(f'VERCFG args={args} type={type(r).__name__}')
+                if isinstance(r,dict):
+                  log('VERCFG keys '+str(sorted(r.keys())))
+                  for k,v in r.items():log(f'VERCFG {k}={mask(str(v))}')
+                else:log('VERCFG '+mask(str(r)))
+                break
+              except TypeError as e:log(f'VERCFG args={args} TypeError {e}')
+          except Exception as e:log(f'VERCFG FAIL {type(e).__name__} {str(e)[:300]}')
+          # proto fields
+          for mod,msg in [('StartMatch_pb2','StartMatch'),('JXEFF_pb2','StartMatch'),('thunderFF_pb2','MajorLoginReq'),('reqClan_pb2',None),('infoClan_pb2',None)]:
+            try:
+              m=__import__(mod)
+              if msg and hasattr(m,msg):log(f'PROTO {mod}.{msg} fields={[(f.number,f.name) for f in getattr(m,msg).DESCRIPTOR.fields]}')
+              else:log(f'PROTO {mod} msgs={[n for n in dir(m) if not n.startswith(chr(95))][:30]}')
+            except Exception as e:log(f'PROTO {mod} FAIL {e}')
+          pathlib.Path('OB56_RESEARCH.md').write_text('\n'.join(rep)+'\n')
+          print(open('OB56_RESEARCH.md').read())
+          PY
+          python /tmp/r.py
+      - name: Commit research (site stays off)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf __pycache__
+          git add OB56_RESEARCH.md .github/workflows/ob56-research.yml
+          git diff --cached --quiet && echo NoChanges || (git commit -m "OB56: deep guest research report [skip ci]" && git push)
