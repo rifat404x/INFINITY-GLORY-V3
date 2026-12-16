@@ -1,0 +1,57 @@
+name: BD OB56 retry6
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bd-ob56-retry6.yml'
+permissions:
+  contents: write
+concurrency: bd-ob56-retry6
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q requests pycryptodome protobuf
+      - name: BD only OB56 fixed UA and token parsing test
+        run: |
+          python - <<'PY'
+          import re, textwrap
+          y=open('.github/workflows/bd-ob56-retry4.yml',encoding='utf-8').read()
+          src=y.split("python - <<'PY'",1)[1].split('\n          PY',1)[0]
+          src=textwrap.dedent(src)
+          picker="""agent='Dalvik/2.1.0 (Linux; U; Android 13; SM-S918B Build/TP1A.220624.014)'
+          for _n in sorted(dir(zx)):
+              if ('ua' in _n.lower() or 'agent' in _n.lower()) and callable(getattr(zx,_n)):
+                  try:
+                      _v=getattr(zx,_n)()
+                      if isinstance(_v,str) and len(_v)>10:
+                          agent=_v; log('zx ua via '+_n); break
+                  except Exception as _e:
+                      log('zx ua error '+str(_e))
+          log('agent='+agent)"""
+          target="    agent=zx.random_ua(); log('agent='+agent)"
+          assert target in src, 'target not found'
+          src=src.replace(target,textwrap.indent(picker,'    '))
+          src=src.replace('RETRY4','RETRY6').replace('retry4','retry6')
+          exec(compile(src,'retry6-inner','exec'),{'__name__':'__main__'})
+          lines=open('guest_generator.py',encoding='utf-8',errors='ignore').readlines()
+          with open('BD_OB56_RETRY6_REPORT.md','a',encoding='utf-8') as f:
+              f.write('\n## guest_generator lines 760-890\n```python\n')
+              for i in range(759,min(890,len(lines))):
+                  line=re.sub(r'[0-9a-fA-F]{48,}','<hex-redacted>',lines[i].rstrip())
+                  f.write(f'{i+1}: {line}\n')
+              f.write('```\n')
+          print('retry6 done')
+          PY
+      - name: Commit report
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add BD_OB56_RETRY6_REPORT.md
+          git diff --cached --quiet || git commit -m 'BD OB56 retry6 report'
+          git push
