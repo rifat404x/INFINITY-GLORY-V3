@@ -1,0 +1,139 @@
+name: BD OB56 retry2
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bd-ob56-retry2.yml'
+permissions:
+  contents: write
+concurrency: bd-ob56-retry2
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q requests pycryptodome protobuf
+      - name: BD only OB56 login test v2
+        run: |
+          python - <<'PY'
+          import importlib.util, inspect, random, re, sys, traceback
+          import requests
+          L=[]; SECRETS=[]
+          def redact(s):
+              s=str(s)
+              for x in SECRETS:
+                  if x: s=s.replace(str(x),'<redacted>')
+              s=re.sub(r'[0-9a-fA-F]{48,}','<hex-redacted>',s)
+              s=re.sub(r'(?i)(password|access_token|secret)(["\' ]*[:=]["\' ]*)[^\s,"\'}]+',r'\1\2<redacted>',s)
+              return s[:9000]
+          def log(x=''):
+              s=redact(x); print(s,flush=True); L.append(s)
+          PASS=False; UID=None
+          try:
+              log('# BD OB56 RETRY2 REPORT')
+              log('BD only, IND not tested. Site maintenance unchanged.')
+              sys.path.insert(0,'.')
+              import guest_generator as gg
+              log('gg constants: '+redact({k:getattr(gg,k) for k in dir(gg) if k.isupper() and 'SECRET' not in k and 'KEY' not in k}))
+              classes=[]
+              for n in sorted(dir(gg)):
+                  o=getattr(gg,n)
+                  if inspect.isclass(o) and o.__module__==gg.__name__:
+                      classes.append(o); log(f'CLASS {n}')
+                      for mn,m in inspect.getmembers(o,predicate=inspect.isfunction):
+                          try: log(f'  {mn}{inspect.signature(m)}')
+                          except Exception: log('  '+mn)
+              for fnname in ['build_login_and_data_payloads','fetch_version_config','encrypt_payload','generate_password','generate_random_name']:
+                  fn=getattr(gg,fnname,None)
+                  if fn:
+                      log(f'### {fnname}{inspect.signature(fn)}')
+                      try: log('```python\n'+redact(inspect.getsource(fn))+'\n```')
+                      except Exception as e: log(e)
+              for cls in classes:
+                  for mn,m in inspect.getmembers(cls,predicate=inspect.isfunction):
+                      if any(k in mn.lower() for k in ['register','login','create','generate','major']):
+                          log(f'### {cls.__name__}.{mn}{inspect.signature(m)}')
+                          try: log('```python\n'+redact(inspect.getsource(m))+'\n```')
+                          except Exception as e: log(e)
+              log('## fetch_version_config BD')
+              vc=None
+              if hasattr(gg,'fetch_version_config'):
+                  for args,kw in [ (('BD',),{}), ((),{'region':'BD'}), ((),{}) ]:
+                      try:
+                          vc=gg.fetch_version_config(*args,**kw); log(f'fetch_version_config{args}{kw} = '+redact(vc)); break
+                      except Exception as e: log(f'fetch_version_config{args}{kw} ERROR {type(e).__name__}: '+redact(e))
+              log('## zx BD register/token')
+              spec=importlib.util.spec_from_file_location('zxguest','zx-guest-gen__1__1_o9cb.py')
+              zx=importlib.util.module_from_spec(spec); spec.loader.exec_module(zx)
+              sess=requests.Session(); agent=zx.random_android_ua(); pw=zx.build_password('BD'); SECRETS.append(pw)
+              uid=zx.request_guest_uid(sess,pw,agent); UID=str(uid)
+              log(f'zx uid={uid}')
+              open_id,access=zx.request_guest_auth(sess,uid,pw,agent); SECRETS.append(access)
+              log(f'zx open_id={open_id} access_token_len={len(access or "")}')
+              nick='BD'+''.join(random.choice('0123456789') for _ in range(6))
+              try: nick=gg.generate_random_name()
+              except Exception: pass
+              log('nickname='+str(nick))
+              cfg=vc
+              mp={'access_token':access,'token':access,'open_id':open_id,'openid':open_id,'uid':str(uid),'user_id':str(uid),'account_id':str(uid),'region':'BD','region_code':'BD','country':'BD','country_code':'BD','cfg':cfg,'config':cfg,'version_config':cfg,'nickname':nick,'name':nick,'nick':nick,'password':pw,'sess':sess,'session':sess,'agent':agent,'user_agent':agent,'ua':agent,'platform':4,'language':'en','lang':'en','count':1,'num':1,'amount':1}
+              def call(fn,label):
+                  kw={}; missing=[]
+                  for p in inspect.signature(fn).parameters.values():
+                      if p.name=='self' or p.kind in (p.VAR_POSITIONAL,p.VAR_KEYWORD): continue
+                      if p.name in mp and mp[p.name] is not None: kw[p.name]=mp[p.name]
+                      elif p.default is p.empty: missing.append(p.name)
+                  if missing: log(f'{label} SKIP missing {missing}'); return None
+                  log(f'TRY {label} params={sorted(kw)}')
+                  try:
+                      r=fn(**kw); log(f'{label} RESULT '+redact(r)); return r
+                  except Exception as e:
+                      log(f'{label} ERROR {type(e).__name__}: '+redact(e)); return None
+              def is_pass(r):
+                  if not r: return False
+                  s=str(r).lower()
+                  return ('token' in s or 'account_id' in s) and 'error' not in s and 'http 500' not in s and ' 500' not in s
+              if hasattr(gg,'build_login_and_data_payloads'):
+                  call(gg.build_login_and_data_payloads,'gg.build_login_and_data_payloads')
+              instances=[]
+              for cls in classes:
+                  inst=None
+                  for args,kw in [((),{}),(('BD',),{}),((),{'region':'BD'})]:
+                      try:
+                          inst=cls(*args,**kw); log(f'instantiated {cls.__name__}{args}{kw} dict='+redact(getattr(inst,'__dict__',{}))); break
+                      except Exception as e: log(f'{cls.__name__}{args}{kw} ERROR {type(e).__name__}: '+redact(e))
+                  if inst is not None: instances.append(inst)
+              order=['major_login','login','major_register','register_account','register','create_account','generate_account','generate_one','create_one','generate','create','run']
+              for mn in order:
+                  if PASS: break
+                  for inst in instances:
+                      m=getattr(inst,mn,None)
+                      if callable(m):
+                          r=call(m,f'{type(inst).__name__}.{mn}')
+                          if is_pass(r): PASS=True; log('PASS via '+mn); break
+                          if mn in ('major_register','register_account','register'):
+                              # after a register attempt, retry login methods once
+                              for inst2 in instances:
+                                  for lm in ['major_login','login']:
+                                      if callable(getattr(inst2,lm,None)):
+                                          r2=call(getattr(inst2,lm),f'{type(inst2).__name__}.{lm} after-register')
+                                          if is_pass(r2): PASS=True; break
+                                  if PASS: break
+              log(f'## RESULT pass={PASS} uid={UID}')
+          except Exception as e:
+              log('FATAL '+type(e).__name__+': '+redact(e))
+              log('```\n'+redact(traceback.format_exc())+'\n```')
+          finally:
+              open('BD_OB56_RETRY2_REPORT.md','w',encoding='utf-8').write('\n'.join(L)+'\n')
+              print('REPORT_WRITTEN pass=',PASS)
+          PY
+      - name: Commit report
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add BD_OB56_RETRY2_REPORT.md
+          git diff --cached --quiet || git commit -m 'BD OB56 retry2 report'
+          git push
