@@ -1,0 +1,110 @@
+name: OB56 guest login proto test
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q -r requirements.txt || pip install -q requests protobuf pycryptodome flask
+      - name: Fix remaining versions and live test guest/token/MajorLogin/proto
+        run: |
+          cat > /tmp/t.py <<'PY'
+          import sys,os,re,json,pathlib,inspect,urllib.request
+          sys.path.insert(0,'.')
+          repl=[('1.134.21','1.135.21'),('1.132.21','1.135.21'),('1.134.1','1.135.1'),('1.132.1','1.135.1'),('1.133.1','1.135.1'),('2.133.1','2.134.1'),('OB55','OB56')]
+          skip={'accounts.json','users.json','token_cache.json','devices.json','glory.json','clan_history.json','package-lock.json','OB56_TEST_REPORT.md','OB56_GUEST_REPORT.md'}
+          changed=[]
+          for p in pathlib.Path('.').rglob('*'):
+            if p.is_file() and p.suffix in {'.py','.js','.ts','.tsx','.jsx','.html','.md','.json','.txt','.yml'} and p.name not in skip and '.git' not in p.parts and 'node_modules' not in p.parts and 'ob56-' not in p.name:
+              try:s=p.read_text()
+              except:continue
+              o=s
+              for a,b in repl:s=s.replace(a,b)
+              if s!=o:p.write_text(s);changed.append(str(p))
+          rep=['# OB56 guest report',f'Changed: {changed}']
+          def log(x):print(x);rep.append(str(x))
+          src=pathlib.Path('guest_generator.py').read_text(errors='ignore')
+          log('GUEST_URL_HOSTS '+str(sorted(set(re.findall(r'https?://([A-Za-z0-9.-]+)',src)))))
+          log('GUEST_VERSION_STRINGS '+str(sorted(set(re.findall(r'1\.13[0-9]\.[0-9]+|OB5[0-9]',src)))))
+          for f in ['app.py','br_engine.py']:
+            s=pathlib.Path(f).read_text(errors='ignore')
+            log(f'{f} VERSION_STRINGS '+str(sorted(set(re.findall(r"[12]\.13[0-9]\.[0-9]+|OB5[0-9]",s)))))
+          try:
+            import guest_generator as gg
+            names=[n for n,o in inspect.getmembers(gg,inspect.isfunction) if o.__module__=='guest_generator']
+            log('GUEST_FUNCS '+str(names))
+            for n in names:
+              try:log(f'SIG {n}{inspect.signature(getattr(gg,n))}')
+              except:pass
+            for c in dir(gg):
+              if c.isupper():
+                v=getattr(gg,c)
+                if isinstance(v,(str,int)):log(f'CONST {c}={v if len(str(v))<40 else str(v)[:8]+"...len"+str(len(str(v)))}')
+          except Exception as e:log(f'IMPORT_GUEST FAIL {type(e).__name__} {e}');gg=None
+          # proto dry
+          for mod in ['StartMatch_pb2','reqClan_pb2','infoClan_pb2','JXEFF_pb2','JXETeam_pb2','thunderFF_pb2']:
+            try:
+              m=__import__(mod);msgs=[n for n in dir(m) if not n.startswith('_') and inspect.isclass(getattr(m,n))]
+              log(f'PROTO {mod} ok msgs={msgs[:20]}')
+            except Exception as e:log(f'PROTO {mod} FAIL {type(e).__name__} {str(e)[:200]}')
+          # live guest: try register-like functions in order
+          uid=pw=''
+          if gg:
+            cand=[n for n in names if any(k in n.lower() for k in ('register','create_account','gen_account','generate','create_guest','new_guest','guest_account'))]
+            log('GUEST_CANDIDATES '+str(cand))
+            for n in cand:
+              fn=getattr(gg,n);params=list(inspect.signature(fn).parameters)
+              args=[];kwargs={}
+              for pn in params:
+                if 'region' in pn:kwargs[pn]='BD'
+                elif pn in ('country',):kwargs[pn]='BD'
+              try:
+                log(f'TRY {n} params={params}')
+                res=fn(*args,**kwargs)
+                if isinstance(res,dict):
+                  uid=str(res.get('uid') or res.get('id') or res.get('account_id') or res.get('open_id') or '')
+                  pw=str(res.get('password') or res.get('pass') or '')
+                  log(f"REGISTER {n} ok={bool(uid)} keys={sorted(res.keys())} uid_len={len(uid)} pw_len={len(pw)} err={str(res.get('error'))[:200]}")
+                elif isinstance(res,(list,tuple)):
+                  log(f'REGISTER {n} tuple_len={len(res)} types={[type(x).__name__ for x in res]}')
+                  if len(res)>=2:uid,pw=str(res[0]),str(res[1])
+                else:log(f'REGISTER {n} type={type(res).__name__} truthy={bool(res)}')
+                if uid:break
+              except Exception as e:log(f'REGISTER {n} FAIL {type(e).__name__} {str(e)[:300]}')
+            if uid and pw:
+              for n in [x for x in names if 'token' in x.lower() or 'major' in x.lower() or 'login' in x.lower()]:
+                fn=getattr(gg,n);params=list(inspect.signature(fn).parameters)
+                log(f'LOGIN_CANDIDATE {n} params={params}')
+                kwargs={}
+                ok=True
+                for pn in params:
+                  if pn in ('uid','account_id','id','open_id'):kwargs[pn]=uid
+                  elif pn in ('password','pw','pass'):kwargs[pn]=pw
+                  elif 'region' in pn:kwargs[pn]='BD'
+                  else:ok=False
+                if not ok:log(f'SKIP {n} unknown params');continue
+                try:
+                  r=fn(**kwargs)
+                  if isinstance(r,dict):log(f"{n} ok keys={sorted(r.keys())} err={str(r.get('error'))[:200]} token_len={len(str(r.get('access_token') or r.get('token') or ''))}")
+                  else:log(f'{n} result type={type(r).__name__} truthy={bool(r)} len={len(str(r)) if r else 0}')
+                except Exception as e:log(f'{n} FAIL {type(e).__name__} {str(e)[:300]}')
+            else:log('LOGIN skipped: no uid/pw from register')
+          pathlib.Path('OB56_GUEST_REPORT.md').write_text('\n'.join(rep)+'\n')
+          print(open('OB56_GUEST_REPORT.md').read())
+          PY
+          python /tmp/t.py
+      - name: Commit report and remaining fixes (site stays off)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf __pycache__
+          git add -A -- ':!accounts.json' ':!users.json' ':!token_cache.json'
+          git status --short
+          if git diff --cached --quiet; then echo NoChanges; else git commit -m "OB56: remaining version fixes + guest test report [skip ci]" && git push; fi
