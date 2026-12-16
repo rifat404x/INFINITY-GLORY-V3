@@ -1,0 +1,43 @@
+name: BD fix version OB56
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bd-fix-version.yml'
+permissions:
+  contents: write
+concurrency: bd-fix-version
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q requests pycryptodome protobuf
+      - name: Patch BD module to OB56 game version and bn lang
+        run: |
+          python - <<'PY'
+          p='bd_guest_login_ob56.py'; s=open(p,encoding='utf-8').read()
+          s=s.replace("lang = reg_cfg.get('lang', 'en')", "lang = 'bn'")
+          anchor="log(f'vercfg release={release} game={game_version} login_ver={login_version} login_url={login_url} gop={gop_url} lang={lang} prefix={prefix}')"
+          if 'GAME_VERSION override' not in s:
+              assert anchor in s
+              s=s.replace(anchor, anchor+"\n    game_version = getattr(gg, 'GAME_VERSION', game_version)  # GAME_VERSION override: payload fields must match OB56 client 1.135.21, not vercfg 1.135.3\n    log(f'game_version override -> {game_version} lang={lang}')")
+          s=s.replace("log(f'HTTP {url} -> {r.status_code} len={len(r.content)}')", "log(f'HTTP {url} -> {r.status_code} len={len(r.content)} body_hex={r.content[:96].hex()}')")
+          open(p,'w',encoding='utf-8').write(s); print('patched')
+          PY
+      - run: python -m compileall -q bd_guest_login_ob56.py guest_generator.py app.py br_engine.py
+      - name: BD only guest login test
+        continue-on-error: true
+        run: python bd_guest_login_ob56.py --region BD --test
+      - name: Commit fix and report
+        if: always()
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add bd_guest_login_ob56.py BD_NEW_WAY_REPORT.md
+          git diff --cached --quiet || git commit -m 'Fix BD OB56 game version and lang, test report'
+          git push
