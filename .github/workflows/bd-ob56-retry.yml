@@ -1,0 +1,150 @@
+name: BD OB56 retry
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bd-ob56-retry.yml'
+permissions:
+  contents: write
+concurrency: bd-ob56-retry
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: pip install -q requests pycryptodome protobuf
+      - name: BD only OB56 diagnostic and login test
+        run: |
+          python - <<'PY'
+          import compileall, importlib.util, inspect, json, os, re, sys, traceback
+          L=[]
+          def log(x=''):
+              s=str(x); print(s, flush=True); L.append(s)
+          def redact(s):
+              s=re.sub(r'[0-9a-fA-F]{40,}', '<hex-redacted>', str(s))
+              s=re.sub(r'(?i)(password|access_token|token|secret)(["\' ]*[:=]["\' ]*)[^\s,"\'}]+', r'\1\2<redacted>', s)
+              return s[:7000]
+          PASS=False; UID=None
+          try:
+              log('# BD OB56 RETRY REPORT')
+              log('Scope: BD only. IND disabled/not tested. Site maintenance unchanged by this workflow.')
+              log('## Static check: compile all python files')
+              for root,dirs,files in os.walk('.'):
+                  if '.git' in root: continue
+                  for f in sorted(files):
+                      if f.endswith('.py'):
+                          p=os.path.join(root,f)
+                          try:
+                              compile(open(p,encoding='utf-8',errors='ignore').read(),p,'exec'); log(f'OK compile {p}')
+                          except Exception as e: log(f'FAIL compile {p}: {e}')
+              log('## Config grep (redacted)')
+              pats=re.compile(r'MAINTENANCE|OB5[0-9]|1\.(11[0-9]|12[0-9]|13[0-9])\.|loginbp|clientbp|ffmconnect|connect\.garena|REGIONS|region.*IND|IND.*region',re.I)
+              for p in ['app.py','br_engine.py','guest_generator.py','JXE_X.py','JXE_XT.py','railway.toml','nixpacks.toml','requirements.txt']:
+                  if not os.path.exists(p): continue
+                  hits=[]
+                  for i,line in enumerate(open(p,encoding='utf-8',errors='ignore'),1):
+                      if pats.search(line) and 'SECRET' not in line.upper(): hits.append(f'{i}: {line.strip()[:220]}')
+                  log(f'### {p} hits={len(hits)}')
+                  for h in hits[:60]: log(redact(h))
+              log('## Import guest_generator')
+              sys.path.insert(0,'.')
+              import guest_generator as gg
+              log('REGIONS='+redact(getattr(gg,'REGIONS',None)))
+              log('functions='+', '.join(sorted(n for n in dir(gg) if callable(getattr(gg,n)) and not n.startswith('_'))))
+              for name in ['create_one','major_login','major_register','build_login_payload','build_register_payload','register_guest','get_guest_token','get_token','make_device','random_device','encrypt_payload']:
+                  fn=getattr(gg,name,None)
+                  if fn:
+                      try: log(f'{name}{inspect.signature(fn)}')
+                      except Exception as e: log(f'{name} signature error {e}')
+              for name in ['build_register_payload','major_register','create_one','major_login']:
+                  fn=getattr(gg,name,None)
+                  if fn:
+                      log(f'### source {name}')
+                      try: log('```python\n'+redact(inspect.getsource(fn))+'\n```')
+                      except Exception as e: log(str(e))
+              log('## Live test: zx register/token, BD only')
+              spec=importlib.util.spec_from_file_location('zxguest','zx-guest-gen__1__1_o9cb.py')
+              zx=importlib.util.module_from_spec(spec); spec.loader.exec_module(zx)
+              pw=zx.gen_password('BD')
+              reg=zx.register_guest(pw)
+              log('zx register keys='+str(sorted(reg.keys()) if isinstance(reg,dict) else type(reg)))
+              log('zx register redacted='+redact({k:(v if k not in ('password',) else '<redacted>') for k,v in reg.items()} if isinstance(reg,dict) else reg))
+              uid=str(reg.get('uid') or reg.get('user_id') or reg.get('id') or '')
+              UID=uid or None
+              tok=zx.get_token(uid,pw)
+              log('zx token keys='+str(sorted(tok.keys()) if isinstance(tok,dict) else type(tok)))
+              access=tok.get('access_token') or tok.get('token') if isinstance(tok,dict) else None
+              open_id=str(tok.get('open_id') or tok.get('openid') or uid) if isinstance(tok,dict) else uid
+              log(f'uid={uid} open_id={open_id} access_token_len={len(access or "")}')
+              cfg=None
+              try: cfg=gg.get_region_cfg('BD')
+              except Exception as e: log('get_region_cfg error '+redact(e))
+              if cfg is None and isinstance(getattr(gg,'REGIONS',None),dict): cfg=gg.REGIONS.get('BD')
+              log('BD cfg='+redact(cfg))
+              import random
+              nick='BD'+''.join(random.choice('0123456789') for _ in range(6))
+              device=None
+              for dn in ['make_device','random_device','gen_device','new_device']:
+                  if hasattr(gg,dn):
+                      try: device=getattr(gg,dn)(); log(f'device via {dn}: '+redact(device)); break
+                      except Exception as e: log(f'{dn} error {e}')
+              def mapping(cfgv=None,nickv=None):
+                  return {'access_token':access,'token':access,'open_id':open_id,'openid':open_id,'uid':uid,'user_id':uid,'account_id':uid,'region':'BD','region_code':'BD','country':'BD','country_code':'BD','cfg':cfgv or cfg,'config':cfgv or cfg,'region_cfg':cfgv or cfg,'nickname':nickv or nick,'name':nickv or nick,'nick':nickv or nick,'device':device,'device_info':device,'password':pw,'platform':4,'language':'en','lang':'en'}
+              def call(name,cfgv=None,nickv=None,label=''):
+                  fn=getattr(gg,name,None)
+                  if not fn: log(f'{name} missing'); return None
+                  mp=mapping(cfgv,nickv); kw={}; missing=[]
+                  for p in inspect.signature(fn).parameters.values():
+                      if p.kind in (p.VAR_POSITIONAL,p.VAR_KEYWORD): continue
+                      if p.name in mp and mp[p.name] is not None: kw[p.name]=mp[p.name]
+                      elif p.default is p.empty: missing.append(p.name)
+                  if missing: log(f'{name} {label} SKIP missing params {missing}'); return None
+                  log(f'TRY {name} {label} params={sorted(kw)} nick={nickv or nick}')
+                  try:
+                      r=fn(**kw); log(f'{name} {label} RESULT '+redact(r)); return r
+                  except Exception as e:
+                      log(f'{name} {label} ERROR {type(e).__name__}: '+redact(e)); return None
+              def is_pass(r):
+                  if not r: return False
+                  s=str(r).lower()
+                  return ('token' in s or 'account_id' in s or 'uid' in s) and 'error' not in s and '500' not in s
+              r=call('major_login',label='before-register')
+              if is_pass(r): PASS=True
+              if not PASS:
+                  r=call('major_register',label='base')
+                  r2=call('major_login',label='after-register-base')
+                  if is_pass(r2): PASS=True
+              if not PASS and isinstance(cfg,dict):
+                  variants=[]
+                  for lv in ['1.135.1','1.135.3','1.120.2']:
+                      c=dict(cfg); c['login_version']=lv; variants.append((f'login_version={lv}',c,nick))
+                  for host in ['loginbp.common.ggbluefox.com','loginbp.ggpolarbear.com']:
+                      c=dict(cfg); c['login_host']=host; c['login_url']=f'https://{host}'; variants.append((f'host={host}',c,nick))
+                  variants.append(('short-nick',dict(cfg),'BD'+nick[-4:]))
+                  for label,c,nv in variants:
+                      if PASS: break
+                      # fresh nickname each variant to avoid duplicate-name 500
+                      nv='BD'+''.join(random.choice('0123456789') for _ in range(6))
+                      r=call('major_register',cfgv=c,nickv=nv,label=label)
+                      r2=call('major_login',cfgv=c,label='after '+label)
+                      if is_pass(r2): PASS=True; log('PASS variant '+label)
+              log(f'## RESULT pass={PASS} uid={UID}')
+          except Exception as e:
+              log('FATAL '+type(e).__name__+': '+redact(e))
+              log('```\n'+redact(traceback.format_exc())+'\n```')
+          finally:
+              open('BD_OB56_RETRY_REPORT.md','w',encoding='utf-8').write('\n'.join(L)+'\n')
+              print('REPORT_WRITTEN pass=',PASS)
+          PY
+      - name: Commit report
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add BD_OB56_RETRY_REPORT.md
+          git diff --cached --quiet || git commit -m 'BD OB56 retry report'
+          git push
